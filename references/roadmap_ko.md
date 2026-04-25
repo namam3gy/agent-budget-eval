@@ -2,7 +2,7 @@
 
 > 살아 있는 진행 추적 문서. **paper-scope 계획은 [`project_ko.md`](./project_ko.md)** (변경 금지에 가까운 reference), 이 문서는 그 계획 대비 현재 어디까지 왔는지 + 다음 단위 작업 + 인사이트 발굴 액션을 정리한다. 의미 있는 변화가 있을 때마다 업데이트.
 
-마지막 업데이트: 2026-04-25 (Phase 2 sweep + image-blind 완료; ㉔ ㉕ ㉖ landed)
+마지막 업데이트: 2026-04-25 (Phase 3a + 3b 완료; B=1에서 strict 성공 0–3 → 47; ㉔ ㉕ ㉖ ㉗ ㉘ landed)
 
 ---
 
@@ -143,15 +143,14 @@
 
 ## 6. 다음 단위 작업 (now-doing)
 
-→ **Phase 3b (next-up)**: option-aware policy variant. **Phase 3a 완료 (㉗)** — 현 "skip options" fallback 하의 strict 임계 ceiling 은 ~4 / 100 (옵션 없는 4 goal); 96 / 100 strict miss 는 옵션 필요 task 로, fallback 은 옵션을 절대 선택 안 하므로 매칭 불가. 모든 Phase 2 cell 에서 strict 성공률 0–3 / 100 — 구조적 ceiling 이 binding constraint.
+→ **Phase 3c (next-up)**: cross-VLM check. **Phase 3a + 3b 완료 (㉗ ㉘)** — 규칙 기반 옵션 인식 fallback 이 strict 성공률을 ≤ 3 / 100 → **47 / 100 at B=1** 으로 끌어올림 (cost-of-pass(strict) = 647 토큰). 구조적 ceiling 의 약 절반 capture.
 
 - [x] **3a. Strict-threshold 진단** — `scripts/analyze_goal_options.py` + `scripts/analyze_strict_gap.py`. ㉗.
-- [ ] **3b. Option-aware policy variant** — 결정론적 fallback (또는 agent loop) 에 옵션 선택 step 추가. 두 sub-옵션:
-  - **3b-i**: 규칙 기반 — goal text 에서 옵션 명세 (size: X, color: Y) 를 추출, product page 에서 매칭 옵션 클릭 후 Buy Now.
-  - **3b-ii**: LLM 기반 — product page 에서 LLM 에게 "어느 옵션이 goal 과 매칭?" 질의 — 옵션당 LLM 한 번 더.
-- [ ] **3c. Cross-VLM check** — LLM 기여 (search-query 정밀도, 옵션 선택 정밀도) 가 LLaVA-OneVision-7B, Gemma-3-12b-it 에서도 일정한가? §4 의 I9 참조.
+- [x] **3b. Option-aware policy variant** — `src/agent_budget_eval/option_aware.py` + `scripts/run_phase3b.py`. B ∈ {1, 2, 4, 8} sweep. ㉘.
+- [ ] **3c. Cross-VLM check** — LLaVA-OneVision-7B, Gemma-3-12b-it 에서도 search-query-generation 기여가 일정한가? B=1 + 옵션 인식 fallback 을 alternate model 로 실행. (§4 의 I9 참조.)
+- [ ] **3d** *(stretch)*: 47 위로 strict 끌어올리기 — (a) search 후 1-extra-LLM-call 로 ASIN 선택 disambiguate, 또는 (b) 옵션 매처에 동의어 테이블 ("navy" ↔ "blue") 추가. per-task miss decomposition 에 따라 결정.
 
-Phase 3b 는 원래 계획보다 작음: 규칙 기반 옵션 추출기는 며칠 작업 (규칙 기반이 brittle 이면 SFT/DPO).
+3b 의 헤드라인은 ㉔ 와 같음: iteration 은 noise, LLM 은 search query 한 번 기여, 결정론적 stopper-and-option-matcher 가 Pareto 경계 도달.
 
 ---
 
@@ -169,3 +168,4 @@ Phase 3b 는 원래 계획보다 작음: 규칙 기반 옵션 추출기는 며�
 | 2026-04-25 | Phase 1 완료 (full, n=100). Pilot (n=10)에서 heritage ⑧ dramatic하게 corroborate; full run으로 firm: **70 / 100 zi-known**, loose threshold에서 mean wasted_iteration_rate **0.971**; zi-known cohort에서 oracle은 22배 reward를 ~3 자릿수 낮은 step cost로 획득. Cost-of-pass 이론적 floor ≈ 9 k 토큰 / loose-success (vanilla baseline 대비 34배). Oracle replay 위해 deterministic session으로 0e baseline 재실행; `docs/figures/phase0e_*.png` 갱신. 새 `docs/figures/phase1_*.png` (3개)이 헤드라인 Section 3 plot. Pre-executed notebook 업데이트. Finding ㉓ (`docs/insights/insights{,_ko}.md`)이 firm. 다음: Phase 2 budget conditioning. |
 | 2026-04-25 | Phase 2 sweep + image-blind 완료 (12 sweep cell × n=100 + 1 ablation × n=100). 새 스크립트: `run_phase2_sweep.py`, `run_phase2_all.sh` (vllm-resilient), `run_phase2_recovery.sh` (실패한 cell 재실행), `run_phase2_finalize.sh` (image-blind + analyses + cleanup), `analyze_phase2.py`, `analyze_phase2_cohorts.py`, `analyze_image_blind.py`, `phase2_consolidate.py`, `quick_summary.py`. 두 조건 모두 강제 커밋 fallback (`commit_on_exhaust=True`)을 wrap — 낮은 B cell 이 구조적으로 0-성공 되지 않게. sweep 도중 공유 vllm 이 이웃 스크립트의 시작에 의해 죽었고 recovery driver 가 B=2 ht 부터 B=32 ht 까지 VLLM_GPU_UTIL=0.35 로 이어받음. `docs/figures/phase2_*.png` (9 개)이 Section 4–5 헤드라인 plot. Findings ㉔, ㉕, ㉖ in `docs/insights/insights{,_ko}.md`. Heritage tally: ⑧ corroborated, ⑪ partially corroborated (cohort × prompt level), ⑮ refuted on this testbed, ㉒ strongly corroborated. **Headline: B=1 + fallback 이 cost-of-pass = 323 토큰 / loose-success 도달 — Phase 0e baseline 의 1000 ×↓; 예산은 B 전반에서 거의 단조적으로 *hurt* 한다.** 다음: stopping 이 더 이상 bottleneck 이 아니므로 Phase 3 를 strict-threshold attribute matching 으로 retarget. |
 | 2026-04-25 | Phase 2 advisor revisions + Phase 3a diagnostic. (1) B=3 sweep cell 이 heritage ⑮ "anti-calibration flip at b=3" 을 예측 지점에서 직접 검증 — 트렌드를 깨끗이 보간, ⑮ refute 가 firm. (2) `image_blind_fallback` at B=8 (`hard_truncation` B=8 와 paired) 이 ㉖ 를 tighten — paired reward delta 가 0 과 통계적으로 구분 불가 (mean -0.026, sign test p≈0.6 on 27/23 split), 토큰 비용 절반 → image-blind 가 cost-of-pass 상 Pareto-better. (3) ㉔ 헤드라인 reframe — "1000× cheaper" 에서 "iteration 은 가치를 추가하지 않음 — LLM 한 번 (search-query) + 결정론적 stopping 이 Pareto 경계"; LLM 의 marginal contribution 은 Phase 1 oracle k=0 floor 위로 ~24 success / ~30k 토큰. (4) Phase 3a static-+-paired analysis (`scripts/analyze_goal_options.py` + `analyze_strict_gap.py`): 96 / 100 goal 이 옵션 요구, skip-options fallback 하의 strict ceiling ~4 / 100, 달성 0-3. Finding ㉗. **Phase 3b headroom 최대 50 ×** for strict success 시 option-aware policy 작동. |
+| 2026-04-25 | Phase 3b 완료. `OptionAwareCommitter` (`src/agent_budget_eval/option_aware.py`) 는 stateful 정책으로 goal text 에서 옵션 명세를 추출, product page 에서 size/color/fit 매칭 옵션을 클릭 후 Buy Now. `VanillaAgent.run_episode(option_aware_commit=True)` 로 plumbing. B ∈ {1, 2, 4, 8} sweep, n=100: strict 성공 **47 / 40 / 44 / 44** vs Phase 2 hard_truncation **0 / 0 / 1 / 2** (Δ +40~+47 every cell). **B=1 모든 metric 에서 best** — strict 47, medium 77, mean reward 0.713, 304 토큰/ep, cost-of-pass(strict) 647. ㉔ 의 iteration-is-noise 패턴이 옵션 인식 fallback 위에서도 유지. 새 plot: `docs/figures/phase3b_pareto_strict.png`, `phase3b_strict_vs_budget.png`. Finding ㉘ in `docs/insights/insights{,_ko}.md`. **㉗ 구조적 ceiling 의 절반을 규칙 기반, zero-extra-LLM 정책으로 capture**. 다음: Phase 3c cross-VLM check + Phase 3d disambiguation 으로 남은 ~50 strict miss 추적. |

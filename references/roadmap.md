@@ -2,7 +2,7 @@
 
 > Living progress-tracking document. **The paper-scope plan lives in [`project.md`](./project.md)** (near-immutable reference); this document tracks how far we've come relative to that plan + next unit of work + insight-mining actions. Updated whenever there is a meaningful change.
 
-Last updated: 2026-04-25 (Phase 2 sweep + image-blind complete; ㉔ ㉕ ㉖ landed)
+Last updated: 2026-04-25 (Phase 3a + 3b complete; strict success 0–3 → 47 at B=1; ㉔ ㉕ ㉖ ㉗ ㉘ landed)
 
 ---
 
@@ -143,15 +143,14 @@ Goal: improve cost-of-pass via a stopping classifier or a novelty-aware policy. 
 
 ## 6. Next unit of work (now-doing)
 
-→ **Phase 3b (next-up)**: option-aware policy variant. **Phase 3a complete (㉗)** — the strict-threshold ceiling under the current "skip options" fallback is ~4 / 100 (the four option-free goals); 96 / 100 strict misses are option-required tasks where the fallback never matches because it never selects options. Achieved strict success across every Phase 2 cell is 0–3 / 100, so the structural ceiling is the binding constraint.
+→ **Phase 3c (next-up)**: cross-VLM check. **Phase 3a + 3b complete (㉗ ㉘)** — the rule-based option-aware fallback lifts strict success from ≤ 3 / 100 to **47 / 100 at B=1** (cost-of-pass(strict) = 647 tokens). About half the structural ceiling captured.
 
 - [x] **3a. Strict-threshold diagnosis** — `scripts/analyze_goal_options.py` + `scripts/analyze_strict_gap.py`. ㉗.
-- [ ] **3b. Option-aware policy variant** — extend the deterministic fallback (or the agent loop) with an option-selection step. Two sub-options:
-  - **3b-i**: rule-based — extract option specs from the goal text (size: X, color: Y) and click matching options on the product page before Buy Now.
-  - **3b-ii**: LLM-based — at the product page, ask the LLM "which options match the goal?" — one extra LLM call per option.
-- [ ] **3c. Cross-VLM check** — does the LLM contribution stay flat (search-query precision; option-selection precision) across LLaVA-OneVision-7B, Gemma-3-12b-it? See I9 in §4.
+- [x] **3b. Option-aware policy variant** — `src/agent_budget_eval/option_aware.py` + `scripts/run_phase3b.py`. Sweep at B ∈ {1, 2, 4, 8}. ㉘.
+- [ ] **3c. Cross-VLM check** — does the search-query-generation contribution stay flat across LLaVA-OneVision-7B, Gemma-3-12b-it? Run B=1 + option-aware fallback under the alternate models. (See I9 in §4.)
+- [ ] **3d** *(stretch)*: try to lift strict above 47 — either (a) one extra LLM call after the search to disambiguate ASIN choice, or (b) extend the option matcher with synonym tables (e.g. "navy" ↔ "blue"). Decide based on the per-task miss decomposition.
 
-Phase 3b is smaller than originally planned: the rule-based option-extractor is a few-day task (no SFT/DPO needed unless rule-based proves brittle).
+3b's headline is the same as ㉔: iteration is noise, the LLM contributes one search query, and a deterministic stopper-and-option-matcher gets you onto the Pareto frontier.
 
 ---
 
@@ -169,3 +168,4 @@ Phase 3b is smaller than originally planned: the rule-based option-extractor is 
 | 2026-04-25 | Phase 1 done (full, n=100). Pilot (n=10) corroborated heritage ⑧ in dramatic form; full run firmed up: **70 / 100 zi-known**, mean wasted_iteration_rate **0.971** at the loose threshold; oracle gets 22 × the reward at ~3 orders of magnitude lower step cost on the zi-known cohort. Cost-of-pass theoretical floor ≈ 9 k tokens / loose-success (34 × the vanilla baseline). Re-ran 0e baseline with deterministic sessions so the oracle can replay; refreshed `docs/figures/phase0e_*.png`. New `docs/figures/phase1_*.png` (3) are the headline Section 3 plots. Pre-executed notebook updated. Finding ㉓ in `docs/insights/insights{,_ko}.md` is now firm. Next: Phase 2 budget conditioning. |
 | 2026-04-25 | Phase 2 sweep + image-blind complete (12 sweep cells × n=100 + 1 ablation × n=100). New scripts: `run_phase2_sweep.py`, `run_phase2_all.sh` (vllm-resilient), `run_phase2_recovery.sh` (re-runs failed cells), `run_phase2_finalize.sh` (image-blind + analyses + cleanup), `analyze_phase2.py`, `analyze_phase2_cohorts.py`, `analyze_image_blind.py`, `phase2_consolidate.py`, `quick_summary.py`. Both conditions wrap a forced-commit fallback (`commit_on_exhaust=True`) so low-B cells aren't structurally 0-success. Mid-sweep, the shared vllm was killed by a neighbour's launch and recovery driver picked up B=2 ht through B=32 ht with VLLM_GPU_UTIL=0.35. `docs/figures/phase2_*.png` (9) are the Section 4–5 headline plots. Findings ㉔, ㉕, ㉖ in `docs/insights/insights{,_ko}.md`. Heritage tally: ⑧ corroborated, ⑪ partially corroborated (cohort × prompt level), ⑮ refuted on this testbed, ㉒ strongly corroborated. **Headline: B=1 + fallback hits cost-of-pass = 323 tokens / loose-success — 1000 × below Phase 0e baseline; budget *hurts* near-monotonically across B.** Next: Phase 3 retargeted at strict-threshold attribute matching (stopping is no longer the bottleneck). |
 | 2026-04-25 | Phase 2 advisor revisions + Phase 3a diagnostic. (1) B=3 sweep cell directly tests heritage ⑮ "anti-calibration flip at b=3" at the predicted point — interpolates trend cleanly, ⑮ refute is now firm. (2) `image_blind_fallback` at B=8 (paired with `hard_truncation` B=8) tightens ㉖ — paired reward delta indistinguishable from 0 (mean -0.026, sign test p≈0.6 on 27/23 split among differing pairs), token cost halved → image-blind is Pareto-better on cost-of-pass. (3) ㉔ headline reframed from "1000× cheaper" to "iteration adds nothing — one LLM call (search-query) + deterministic stopping is on the Pareto frontier"; LLM marginal contribution is ~24 successes / ~30k tokens above the Phase 1 oracle k=0 floor. (4) Phase 3a static-+-paired analysis (`scripts/analyze_goal_options.py` + `analyze_strict_gap.py`): 96 / 100 goals require options, strict ceiling under skip-options fallback is ~4 / 100, achieved 0-3. Finding ㉗. **Phase 3b headroom up to 50 ×** for strict success if option-aware policy works. |
+| 2026-04-25 | Phase 3b complete. `OptionAwareCommitter` (`src/agent_budget_eval/option_aware.py`) is a stateful policy that pulls option specs from the goal text and clicks matching size/color/fit options on the product page before Buy Now. Plumbed through `VanillaAgent.run_episode(option_aware_commit=True)`. Sweep B ∈ {1, 2, 4, 8}, n=100: strict success **47 / 40 / 44 / 44** vs Phase 2 hard_truncation's **0 / 0 / 1 / 2** (Δ +40 to +47 every cell). **B=1 best on every metric** — strict 47, medium 77, mean reward 0.713, 304 tokens/ep, cost-of-pass(strict) 647. Iteration-is-noise pattern from ㉔ holds even with the option-aware fallback. New plots: `docs/figures/phase3b_pareto_strict.png`, `phase3b_strict_vs_budget.png`. Finding ㉘ in `docs/insights/insights{,_ko}.md`. **Half of the ㉗ structural ceiling captured by a rule-based, zero-extra-LLM policy**. Next: Phase 3c cross-VLM check + Phase 3d disambiguation experiments to chase the remaining ~50 strict misses. |

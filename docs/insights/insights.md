@@ -2,7 +2,7 @@
 
 > Findings from running budget-conditioned VLM agents on WebShop (and downstream domains). Each finding numbered. The numbering is **continuous from `vlm_budget_eval/` ⑤–㉒** so cross-references stay clean: this project's findings start at ㉓.
 
-Last updated: 2026-04-25 (Phase 2 sweep + addendum + Phase 3a diagnostic; ㉔ ㉕ ㉖ ㉗ landed, n=100 each)
+Last updated: 2026-04-25 (Phase 2 + 3a diagnostic + 3b option-aware sweep; ㉔ ㉕ ㉖ ㉗ ㉘ landed, n=100 each)
 
 ## Heritage from `vlm_budget_eval/`
 
@@ -205,3 +205,51 @@ The budget prompt **hurts the easy cohort by 0.036 and helps the hard cohort by 
 - ㉒ — *strongly corroborated* via ㉖.
 
 **Where the data lives.** `runs/phase3_goal_options.json` + `runs/phase3_strict_gap.json` + summary `.txt`. Reproduce: `scripts/analyze_goal_options.py` (no env, no LLM) → `scripts/analyze_strict_gap.py` (no env, no LLM). Total wall ≈ 5 s.
+
+### ㉘ — Option-aware deterministic fallback lifts strict success from 0–3 / 100 to 40–47 / 100 at the same token cost; B=1 still dominates
+
+**Setup.** Phase 3b extends `oracle.forced_commit_action` to a stateful `OptionAwareCommitter`: at a product page, scan goal text for `<key>: <value>` option specs (size, color, fit, fit type, style), find clickables that match those specs, click them one per call, then click Buy Now. Otherwise behaves exactly like the Phase 2 fallback (search > first ASIN > first non-nav). LLM cost is unchanged because option-click steps are deterministic.
+
+`scripts/run_phase3b.py` re-runs the `hard_truncation` Phase 2 condition with `option_aware_commit=True` at B ∈ {1, 2, 4, 8}. Same sessions 0–99. Same vanilla agent for the LLM steps.
+
+**Headline (`runs/phase3b_summary.json`).**
+
+| B | loose | medium | **strict** | mean reward | tokens / ep | cost-of-pass (strict) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 94 | **77** | **47** | **0.713** | **304** | **647** |
+| 2 | 91 | 60 | 40 | 0.623 | 3 736 | 9 339 |
+| 4 | 91 | 68 | 44 | 0.667 | 6 859 | 15 588 |
+| 8 | 92 | 63 | 44 | 0.650 | 13 408 | 30 472 |
+
+Compared to the matched Phase 2 `hard_truncation` cells (skip-options fallback):
+
+| B | Phase 2 strict | Phase 3b strict | Δ strict | Phase 2 cop_strict | Phase 3b cop_strict |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0 | 47 | **+47** | ∞ | **647** |
+| 2 | 0 | 40 | +40 | ∞ | 9 339 |
+| 4 | 1 | 44 | +43 | 668 490 | 15 588 |
+| 8 | 2 | 44 | +42 | 640 460 | 30 472 |
+
+**Strict-threshold success jumps by 40–47 points at every budget**, capturing roughly half of the 96 / 100 structural ceiling identified in ㉗. Cost-of-pass(strict) drops by about three orders of magnitude where the Phase 2 cell had any successes at all (B=4: 668 k → 15.6 k tokens / strict success).
+
+**B=1 still dominates on every metric** — same as ㉔. Adding LLM iteration on top of the option-aware fallback only hurts: B=2 strict drops to 40, mean reward to 0.62, and cost-of-pass climbs roughly linearly with B. The pattern from Phase 2 ("iteration is noise") is a property of *the agent's value-add on this benchmark*, not of the fallback policy. The right Phase 3b headline is the same as ㉔: **the LLM contributes one search query; everything downstream is better handled by a deterministic stopping-and-option policy**.
+
+**Plots:**
+- [`phase3b_pareto_strict.png`](../figures/phase3b_pareto_strict.png) — 40-pp gap between option-aware (green) and skip-options (orange) curves at every B; B=1 is the leftmost point on both curves.
+- [`phase3b_strict_vs_budget.png`](../figures/phase3b_strict_vs_budget.png) — same data, linear y-axis.
+
+**Why isn't strict success 96 / 100 (the ㉗ ceiling)?** The remaining ~50 / 100 misses split across:
+
+1. **Goal-product attribute mismatch** — the agent's first-ASIN choice doesn't have the goal's required color (`color: country` on a product whose colors are {black, gray, light blue}). The committer marks the spec "addressed (no match)" and skips it. Lower bound on these cases: count of goals where every ASIN result has the wrong color.
+2. **Search-query precision** — the LLM-generated search query selects products that match on type/sleeve/etc. but miss a key attribute. A better search query (or 1 LLM-disambiguation call after seeing the search results) could close some of this.
+3. **Fallback's "first ASIN" pick** — when multiple products in the result page would each match a different subset of goal attributes, the committer takes the first regardless. A 1-extra-LLM-call ASIN-choice variant would test this.
+
+These are Phase 3c+ targets. The current 47 / 100 is a credible upper-half of the headroom for *zero-LLM-fallback-only* policies.
+
+**Predictions corroborated / refuted (final tally for Phase 2 + 3).**
+- ⑧ — *strongly corroborated* via ㉔ (and ㉘ confirms iteration adds nothing on the strict threshold either).
+- ⑪ — *partially corroborated* (㉕).
+- ⑮ — *refuted at predicted budget* (㉕).
+- ㉒ — *strongly corroborated* (㉖).
+
+**Where the data lives.** `runs/phase3b_option_aware/<UTC>_b<B>/{trajectories.jsonl, meta.json}` + `runs/phase3b_summary.json`. Reproduce: `scripts/run_phase3b.py --budget 1 --n-tasks 100` (needs vllm) → `scripts/run_phase3b_sweep.sh` (B=2,4,8) → `scripts/analyze_phase3b.py`. Total wall ≈ 16 min.

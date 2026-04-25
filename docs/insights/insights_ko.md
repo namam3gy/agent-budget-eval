@@ -2,7 +2,7 @@
 
 > WebShop (및 후속 도메인)에서 budget-conditioned VLM 에이전트를 돌려 얻은 발견. 각 발견에 번호 부여. **번호는 `vlm_budget_eval/`의 ⑤–㉒에서 연속**되므로 cross-reference가 깔끔: 이 프로젝트의 발견은 ㉓부터 시작.
 
-마지막 업데이트: 2026-04-25 (Phase 2 sweep + addendum + Phase 3a diagnostic; ㉔ ㉕ ㉖ ㉗ landed, n=100 each)
+마지막 업데이트: 2026-04-25 (Phase 2 + 3a 진단 + 3b option-aware sweep; ㉔ ㉕ ㉖ ㉗ ㉘ landed, n=100 each)
 
 ## `vlm_budget_eval/` heritage
 
@@ -205,3 +205,51 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 - ㉒ — *강하게 corroborated* (㉖ 경유).
 
 **데이터 위치.** `runs/phase3_goal_options.json` + `runs/phase3_strict_gap.json` + summary `.txt`. 재현: `scripts/analyze_goal_options.py` (env / LLM 불필요) → `scripts/analyze_strict_gap.py` (env / LLM 불필요). Total wall ≈ 5 s.
+
+### ㉘ — 옵션 인식 결정론적 fallback 이 strict 성공률을 0–3 / 100 → 40–47 / 100 으로 끌어올림 (같은 토큰 비용); B=1 이 여전히 dominant
+
+**Setup.** Phase 3b 가 `oracle.forced_commit_action` 을 stateful `OptionAwareCommitter` 로 확장: product page 에서 goal text 의 `<key>: <value>` 옵션 명세 (size, color, fit, fit type, style) 를 scan, page 의 매칭 clickable 을 찾아 한 번 호출당 한 옵션씩 클릭, 그 다음 Buy Now. 그 외에는 Phase 2 fallback 과 동일 (search > first ASIN > first non-nav). 옵션 클릭 step 은 결정론적이므로 LLM 비용 변화 없음.
+
+`scripts/run_phase3b.py` 가 Phase 2 의 `hard_truncation` 조건을 `option_aware_commit=True` 로 B ∈ {1, 2, 4, 8} 재실행. 같은 session 0–99, 같은 vanilla LLM 에이전트.
+
+**Headline (`runs/phase3b_summary.json`).**
+
+| B | loose | medium | **strict** | mean reward | tokens / ep | cost-of-pass (strict) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 94 | **77** | **47** | **0.713** | **304** | **647** |
+| 2 | 91 | 60 | 40 | 0.623 | 3 736 | 9 339 |
+| 4 | 91 | 68 | 44 | 0.667 | 6 859 | 15 588 |
+| 8 | 92 | 63 | 44 | 0.650 | 13 408 | 30 472 |
+
+매칭 Phase 2 `hard_truncation` cell (skip-options fallback) 과 비교:
+
+| B | Phase 2 strict | Phase 3b strict | Δ strict | Phase 2 cop_strict | Phase 3b cop_strict |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0 | 47 | **+47** | ∞ | **647** |
+| 2 | 0 | 40 | +40 | ∞ | 9 339 |
+| 4 | 1 | 44 | +43 | 668 490 | 15 588 |
+| 8 | 2 | 44 | +42 | 640 460 | 30 472 |
+
+**모든 budget 에서 strict 성공이 40–47 점 점프** — ㉗ 의 96 / 100 구조적 ceiling 의 약 절반을 capture. Phase 2 cell 이 success 가 있던 곳 (B=4) 에서는 cost-of-pass(strict) 가 약 3 orders of magnitude 떨어짐 (668 k → 15.6 k 토큰).
+
+**B=1 이 여전히 모든 metric 에서 dominant** — ㉔ 와 같음. 옵션 인식 fallback 위에 LLM iteration 을 더해도 손해만: B=2 strict 가 40 으로 떨어지고 mean reward 가 0.62, cost-of-pass 는 B 에 거의 선형으로 증가. Phase 2 의 패턴 ("iteration is noise") 은 *이 benchmark 에서 에이전트의 value-add* 의 속성이지 fallback 정책의 속성이 아님. Phase 3b 의 올바른 헤드라인도 ㉔ 와 같음: **LLM 은 search query 한 번을 기여, 그 이후 모든 것은 결정론적 stopping-and-option 정책이 더 잘 처리**.
+
+**Plots:**
+- [`phase3b_pareto_strict.png`](../figures/phase3b_pareto_strict.png) — 모든 B 에서 옵션 인식 (녹색) 과 skip-options (오렌지) 사이 40-pp gap; B=1 이 두 곡선의 최좌측.
+- [`phase3b_strict_vs_budget.png`](../figures/phase3b_strict_vs_budget.png) — 같은 데이터, linear y-axis.
+
+**왜 strict 가 96 / 100 (㉗ 천장) 이 안 됐나?** 남은 ~50 / 100 미스의 분해:
+
+1. **Goal-product attribute 미스매치** — 에이전트의 first-ASIN 선택이 goal 의 색상을 안 가지고 있는 product (`color: country` 인데 product 색상은 {black, gray, light blue}). committer 가 그 spec 을 "addressed (no match)" 로 마크하고 skip. Lower bound: 모든 ASIN result 가 잘못된 색상인 goal 의 개수.
+2. **Search-query 정밀도** — LLM 생성 query 가 type/sleeve 등을 매칭한 product 를 고르는데 핵심 attribute 를 놓침. 더 좋은 search query (또는 search 결과를 본 후 1 LLM-disambiguation call) 가 일부를 close.
+3. **Fallback 의 "first ASIN" pick** — 결과 페이지에 여러 product 가 각자 다른 goal attribute subset 을 매칭할 때 committer 가 첫 번째 무조건 선택. 1-extra-LLM-call ASIN-choice variant 가 이를 검증.
+
+이것은 Phase 3c+ 의 타겟. 현재 47 / 100 은 *zero-LLM-fallback-only* 정책의 credible upper-half 이다.
+
+**예측 corroborate / refute (Phase 2 + 3 최종 tally).**
+- ⑧ — *강하게 corroborated* (㉔, ㉘ 도 strict threshold 에서 iteration 의 무의미함을 추가 확인).
+- ⑪ — *부분 corroborated* (㉕).
+- ⑮ — *예측 budget 에서 직접 refuted* (㉕).
+- ㉒ — *강하게 corroborated* (㉖).
+
+**데이터 위치.** `runs/phase3b_option_aware/<UTC>_b<B>/{trajectories.jsonl, meta.json}` + `runs/phase3b_summary.json`. 재현: `scripts/run_phase3b.py --budget 1 --n-tasks 100` (vllm 필요) → `scripts/run_phase3b_sweep.sh` (B=2,4,8) → `scripts/analyze_phase3b.py`. Total wall ≈ 16 분.
