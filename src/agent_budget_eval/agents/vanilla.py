@@ -80,6 +80,14 @@ class EpisodeRecord:
     # against the same goal. Set by the caller (e.g. baseline driver) so we
     # have a deterministic session-to-goal mapping; stays None if not used.
     session: Optional[str] = None
+    # Phase 2: deterministic forced-commit fallback when budget exhausts and
+    # the agent has not yet clicked Buy Now. These are env steps with no LLM
+    # cost — recorded separately so `steps` stays the LLM-driven trajectory
+    # (Phase 1 oracle replay still works on `steps`).
+    commit_fallback_actions: list[str] = field(default_factory=list)
+    commit_fallback_rewards: list[float] = field(default_factory=list)
+    n_commit_fallback_steps: int = 0
+    commit_fallback_done: bool = False
 
 
 def _format_user_text(obs: Observation) -> str:
@@ -145,9 +153,29 @@ class VanillaAgent:
         self.temperature = temperature
         self.max_steps = max_steps
 
-    def _generate_action(self, obs: Observation) -> tuple[str, str, int, int, bool]:
-        """Returns (action, raw_completion, prompt_tokens, completion_tokens, parse_failed)."""
-        messages = _build_messages(obs)
+    def _format_user_text_for_step(self, obs: Observation, step: int) -> str:
+        """Hook for subclasses (e.g. BudgetConditionedAgent) to inject a
+        per-turn prefix into the user message. Default is the vanilla format."""
+        return _format_user_text(obs)
+
+    def _build_messages_for_step(self, obs: Observation, step: int) -> list[dict]:
+        content: list[dict] = [
+            {"type": "text", "text": self._format_user_text_for_step(obs, step)}
+        ]
+        for url in obs.image_urls:
+            content.append({"type": "image_url", "image_url": {"url": url}})
+        return [
+            {"role": "system", "content": self._system_prompt()},
+            {"role": "user", "content": content},
+        ]
+
+    def _system_prompt(self) -> str:
+        return SYSTEM_PROMPT
+
+    def _generate_action_at_step(
+        self, obs: Observation, step: int
+    ) -> tuple[str, str, int, int, bool]:
+        messages = self._build_messages_for_step(obs, step)
         resp = self.client.chat.completions.create(
             model=self.model,
             messages=messages,
@@ -160,15 +188,49 @@ class VanillaAgent:
         usage = resp.usage
         return action, raw, usage.prompt_tokens, usage.completion_tokens, parsed is None
 
+    def _run_commit_fallback(
+        self,
+        ep: EpisodeRecord,
+        obs: Observation,
+        max_commit_steps: int,
+    ) -> None:
+        """Deterministic fallback after the budget is exhausted.
+
+        Reuses `oracle.forced_commit_action` (buy_now > search > first_asin >
+        first_non_nav) so a budget-exhausted episode still has a chance to
+        terminate at a non-zero reward. Steps record into the `commit_fallback_*`
+        fields, NOT into `ep.steps` — Phase 1 oracle replay must stay clean.
+        Costs zero LLM tokens, so cost-of-pass numerator is unaffected.
+        """
+        # Deferred import to avoid a circular reference at module load.
+        from ..oracle import forced_commit_action
+
+        for _ in range(max_commit_steps):
+            action = forced_commit_action(obs)
+            if action is None:
+                break
+            new_obs, info = self.env.step(action)
+            ep.commit_fallback_actions.append(action)
+            ep.commit_fallback_rewards.append(info.reward)
+            ep.final_reward = info.reward
+            obs = new_obs
+            if info.done:
+                ep.commit_fallback_done = True
+                ep.done = True
+                break
+        ep.n_commit_fallback_steps = len(ep.commit_fallback_actions)
+
     def run_episode(
         self,
         session: Optional[str] = None,
         instruction_text: Optional[str] = None,
+        commit_on_exhaust: bool = False,
+        max_commit_steps: int = 6,
     ) -> EpisodeRecord:
         obs = self.env.reset(session=session, instruction_text=instruction_text)
         ep = EpisodeRecord(initial_observation=obs.text, session=session)
         for step in range(self.max_steps):
-            action, raw, p_toks, c_toks, parse_failed = self._generate_action(obs)
+            action, raw, p_toks, c_toks, parse_failed = self._generate_action_at_step(obs, step)
             new_obs, info = self.env.step(action)
             ep.steps.append(
                 StepRecord(
@@ -193,4 +255,10 @@ class VanillaAgent:
                 ep.done = True
                 break
         ep.n_steps = len(ep.steps)
+        if commit_on_exhaust and not ep.done:
+            self._run_commit_fallback(ep, obs, max_commit_steps)
         return ep
+
+    def _generate_action(self, obs: Observation) -> tuple[str, str, int, int, bool]:
+        """Backwards-compat shim — Phase 0d/0e tests call this directly."""
+        return self._generate_action_at_step(obs, 0)
