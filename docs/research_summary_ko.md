@@ -19,6 +19,17 @@
 — 즉, "더 많이 생각하면 더 잘 한다" 는 직관은 이 환경에서 *틀리며*, 우리는
 그것을 통계적으로 보여 주었다.
 
+**한 그림으로 보여주는 핵심 결과** — 두 개의 완전히 다른 벤치마크
+(WebShop budget sweep 와 GAIA leaderboard) 에서 같은 모양의 Pareto curve.
+왼쪽-아래 (적은 cost + 높은 성공률) 가 좋은 영역인데, **가장 적게 iterate
+하는 점 (B=1 또는 leaner framework) 이 항상 frontier 에 있고, 더 많이
+iterate 하는 모든 점은 우상단으로 dominated 됨**:
+
+| WebShop (controlled budget sweep) | GAIA (in-the-wild leaderboard) |
+|---|---|
+| ![Phase 2 Pareto](figures/phase2_pareto.png) | ![HAL leaderboard Pareto](figures/hal_leaderboard_pareto.png) |
+| B=1 + 결정론적 fallback 이 frontier 의 왼쪽 끝 (가장 cheap + 충분한 정확도) | 6 frontier 점 모두 leaner framework, iteration-heavy framework 에서 0 점 |
+
 ## 2. 무엇을 측정했는가
 
 VLM 에이전트 (예: Qwen2.5-VL-7B-Instruct) 가 WebShop (온라인 쇼핑 환경) 에서
@@ -90,6 +101,14 @@ reward 를 줄 수 있었는지를 측정. 결과:
 - **70/100 task 에서 step 0 (검색 직후) 에 이미 답이 정해짐.**
 - 평균 wasted-iteration rate **97.1 %**.
 
+![Phase 1 sufficiency point histogram](figures/phase1_sufficiency_hist.png)
+
+*그림 1: 각 task 의 sufficiency point (loose threshold). 70 개 task 가 step 0 — 즉 검색 직후 — 에 이미 답을 알고 있음.*
+
+![Oracle vs vanilla agent reward](figures/phase1_oracle_vs_agent_reward.png)
+
+*그림 2: 같은 100 개 task 에서 vanilla agent vs sufficiency oracle 의 reward 비교. Oracle 은 "답을 알게 된 step 에서 즉시 Buy Now" 의 lower bound. Agent 가 oracle 의 ~22 분의 1 reward 를 ~3 자릿수 더 큰 step 비용으로 달성.*
+
 즉 에이전트는 답을 알고도 추가로 9 step 을 헤매다 종료된다는 뜻. 이건 ⑧
 의 강력한 corroboration.
 
@@ -113,6 +132,18 @@ reward 를 줄 수 있었는지를 측정. 결과:
   flip at b=3" 가설은 B=3 cell 에서 직접 refute 됨 — flip 없음 (㉕).
 - **이미지 제거해도 reward 변화 = 0.** 토큰만 절반 줄어 image-blind 가
   Pareto-better. Heritage ㉒ 강력 corroborate (㉖).
+
+![Phase 2 Pareto curve](figures/phase2_pareto.png)
+
+*그림 3 (이 프로젝트의 headline 그림): cost vs success rate Pareto 곡선. X = 평균 토큰/episode (log), Y = loose-threshold 성공률. **B=1 + fallback (왼쪽 끝점) 이 가장 효율적**, 모든 더 큰 B 는 우상단으로 이동 — 더 비싸고 같거나 더 나쁜 성공률.*
+
+![Phase 2 tokens vs budget](figures/phase2_tokens_vs_budget.png)
+
+*그림 4: B 가 클수록 토큰이 거의 선형 증가; 성공률은 거의 평탄. 두 condition (`hard_truncation`, `budget_prompt`) 모두 같은 패턴.*
+
+![Phase 2 image-blind first divergence](figures/phase2_image_blind_first_divergence.png)
+
+*그림 5: image-blind ablation 의 paired action-sequence 비교. 거의 모든 episode 에서 step 0 부터 action 이 갈라짐 — 즉 모델이 이미지를 *보고* 다른 결정을 함. 그러나 reward 분포는 동일 (㉖). 이미지가 단기 action 에는 영향, 최종 reward 에는 정보 없음.*
 
 여기서의 깨달음: *vanilla 에이전트의 본질적 비효율의 99 %는 "언제 멈출지"
 모르는 데서 옴.* 그것만 결정론적 fallback 으로 외주 주면 cost-of-pass 가
@@ -148,6 +179,14 @@ Phase 3 의 질문.
   rewrite 는 strict subset 일 수밖에 없고, BM25 가 더 적은 term 으로
   검색해서 더 안 좋은 결과를 줌.
 
+![Phase 3b strict success vs budget](figures/phase3b_strict_vs_budget.png)
+
+*그림 6: option-aware fallback 의 strict 성공률 (B = 1, 2, 4, 8). B=1 이 47/100 으로 최고; B=2 dip 후 B=4/8 일부 회복하지만 B=1 이 여전히 dominant. 같은 100 task 의 paired 비교에서 모든 B≥2 가 net-negative (㉘).*
+
+![Phase 3b Pareto strict](figures/phase3b_pareto_strict.png)
+
+*그림 7: strict threshold 의 Pareto curve. 다시 한 번 B=1 이 왼쪽-아래 구석 (cheap + accurate) 에 위치, 더 큰 B 는 우상단 (more expensive, no accuracy gain) 으로 이동.*
+
 여기서의 깨달음: *"iteration is noise" 는 너무 약한 표현. iteration 은
 **구체적으로 re-search 가 정보를 떨어뜨리는 메커니즘으로** harms.*
 
@@ -163,6 +202,14 @@ tool 연구 보조) 에 같은 분석을 적용:
 - 같은 모델을 두 framework 에서 돌린 15 쌍 비교: leaner 가 cost-of-pass
   에서 14/15 win, **median 3.3× advantage**. 단 한 예외 (o3 Medium under
   HAL) 는 configuration anomaly 인 듯.
+
+![HAL leaderboard Pareto](figures/hal_leaderboard_pareto.png)
+
+*그림 8: GAIA 리더보드 32 agent 의 cost-vs-accuracy plot (cost 는 log scale). 검은 점선 = Pareto frontier. **모든 6 frontier 점이 파란색 (HAL Generalist Agent)**, 주황색 (HF Open Deep Research) 에서는 0 점. 가장 비싼 점이 가장 정확하지 않다는 것도 시각적으로 명확.*
+
+![HAL same-model paired](figures/hal_leaderboard_paired_models.png)
+
+*그림 9: 같은 LLM backbone 을 두 framework 에서 돌린 15 쌍의 비교. 왼쪽 = 정확도, 오른쪽 = cost-of-pass (log scale). leaner framework (파란색) 이 14/15 에서 cost-of-pass 우위 — 평균 3.3× advantage.*
 
 이건 controlled (WebShop) + observational (GAIA) 의 cross-benchmark
 replication. ㉔ 이 *벤치마크 구조 사이* 에서 (retrieval-shopping →

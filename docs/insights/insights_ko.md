@@ -33,9 +33,15 @@ single-image MCQ (ScienceQA, V*Bench)에서의 발견 ⑤–㉒는 [`vlm_budget_
 Extreme 버전: loose-zi-known cohort에서 **oracle은 22배의 reward를 ~2–3 자릿수 적은 step cost로 얻음** — agent는 23 k 토큰을 태워 reward 0.016에 도달하는데, 같은 시작 state에서 LLM 없는 3-step deterministic shortcut이 reward 0.349을 즉시 가져다줌.
 
 **Headline plots** (`docs/figures/`에 tracked):
-- [`phase1_sufficiency_hist.png`](../figures/phase1_sufficiency_hist.png) — threshold별 sufficiency-point 분포; loose는 `k = 0`에 mass 집중.
-- [`phase1_wasted_rate_hist.png`](../figures/phase1_wasted_rate_hist.png) — wasted-iteration rate 분포; 거의 다 `1.0`에 piled.
-- [`phase1_oracle_vs_agent_reward.png`](../figures/phase1_oracle_vs_agent_reward.png) — per-task scatter, agent의 final reward vs oracle의 `k = 0` reward. `agent_reward = 0`에서 위로 `oracle_reward ≈ 1.0`까지 이어지는 vertical band가 wasted-iteration story 한 장.
+
+![Phase 1 sufficiency point histogram](../figures/phase1_sufficiency_hist.png)
+*threshold별 sufficiency-point 분포; loose는 `k = 0`에 mass 집중 (70/100 task 가 step 0 에 이미 답을 알고 있음).*
+
+![Phase 1 wasted rate histogram](../figures/phase1_wasted_rate_hist.png)
+*wasted-iteration rate 분포; 거의 모든 task 가 `1.0` 에 piled — agent 가 답을 알고도 budget 의 100 % 를 낭비.*
+
+![Phase 1 oracle vs agent reward](../figures/phase1_oracle_vs_agent_reward.png)
+*per-task scatter, agent 의 final reward (X) vs oracle 의 `k = 0` reward (Y). `agent_reward = 0` 에서 위로 `oracle_reward ≈ 1.0` 까지 이어지는 vertical band 가 wasted-iteration story 를 한 장으로 보여줌 — agent 가 0 인 곳에서 oracle 은 거의 만점.*
 
 **Cost-of-pass 함의.** Baseline `cost-of-pass = 323 k 토큰 / loose-success` (Phase 0e summary). 가상의 "sufficiency point에서 멈추는" agent라면 그 토큰의 ~97 %를 회수 — cost-of-pass의 *이론적 floor*는 약 **9 k 토큰 / loose-success, 34 배 개선**. 이게 Phase 2의 budget-conditioning + Phase 3의 stopping classifier가 짜낼 수 있는 upper bound.
 
@@ -77,8 +83,12 @@ Extreme 버전: loose-zi-known cohort에서 **oracle은 22배의 reward를 ~2–
 LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가 — marginal-success 당 ~1.25 k 토큰**. 이 marginal value 가 search-query 생성: 결정론적 `extract_search_query` (goal 에서 ≤ 4 content word) 는 70 / 100 loose, B=1 의 LLM-generated full query 는 94 / 100. **Phase 1 ㉓ 의 "이론적 floor ≈ 9 k 토큰" 은 30 × overestimate** 였음 — 실제 한 번의 LLM 호출은 ~300 토큰.
 
 **Plots:**
-- [`phase2_pareto.png`](../figures/phase2_pareto.png) — cost vs success, 두 조건 overlaid. 왼쪽 아래일수록 좋음.
-- [`phase2_tokens_vs_budget.png`](../figures/phase2_tokens_vs_budget.png) — episode 당 토큰 수가 B에 거의 선형으로 증가.
+
+![Phase 2 Pareto curve](../figures/phase2_pareto.png)
+*cost vs success, 두 조건 overlaid. 왼쪽 아래일수록 좋음. **B=1 hard_truncation (왼쪽 끝점) 이 frontier 에 위치**.*
+
+![Phase 2 tokens vs budget](../figures/phase2_tokens_vs_budget.png)
+*episode 당 토큰 수가 B에 거의 선형으로 증가; 성공률은 평탄.*
 
 **해석.** Heritage ⑧ 의 가장 강한 형태: **iteration 은 가치를 추가하지 않음**. LLM 의 value-add 는 첫 action — 무엇을 검색할지 — 에 집중되어 있고, trajectory 의 나머지는 LLM 없는 결정론적 정책이 더 잘 처리. Phase 0e 가 14-step 예산을 다 태운 22 k 토큰 / episode 는 거의 모든 step 을 option-loop 낭비 패턴으로 redirect 한 셈. paper-grade 헤드라인은 "fallback 이 baseline 의 1000 × 더 싸다" 가 아니라 **"이 benchmark 에서 agent loop 자체가 잘못된 추상화 — LLM 생성 검색 한 번 + 결정론적 stopper 가 Pareto 경계"** 가 맞음.
 
@@ -168,7 +178,13 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 
 **Action 측 관찰.** 결정론적 fallback 이 있으면 same-first-action rate 가 0.46 → 0.95 로 점프 — safety net 이 에이전트의 first-action 분포를 search query 로 좁히는데 search query 에는 이미지 영향이 marginal. 남는 divergence (Jaccard 0.44) 는 trajectory 의 option-click 부분에 살아있는데 fallback 은 그 부분을 engage 하지 않음.
 
-**Plots:** [`phase2_image_blind_first_divergence.png`](../figures/phase2_image_blind_first_divergence.png) (no-fallback), [`phase2_image_blind_first_divergence_fallback_b8.png`](../figures/phase2_image_blind_first_divergence_fallback_b8.png) (fallback addendum).
+**Plots:**
+
+![Phase 2 image-blind first-divergence (no-fallback)](../figures/phase2_image_blind_first_divergence.png)
+*image-blind agent 의 action sequence 가 with-image agent 와 처음 갈라지는 step. step 0 에 mass — action 은 즉시 갈라지지만 reward 차이로 propagate 안 함.*
+
+![Phase 2 image-blind first-divergence (fallback B=8 addendum)](../figures/phase2_image_blind_first_divergence_fallback_b8.png)
+*forced-commit fallback 추가한 동일 비교 (advisor revision). 두 run 이 결정론적 stopping rule 공유해서 더 tight 한 pairing.*
 
 **해석.** Heritage ㉒ ("vanilla abstention 은 image-content blind") 는 no-abstain single-image MCQ 의 이야기였고, WebShop 번역은 "image input 이 final reward 를 옮길 정보를 운반하지 않는다". no-abstain setting 에서 **강한 지지**: 에이전트는 individual action 선택에는 image 를 *사용* (action-sequence Jaccard < 0.5) 하지만, 이미지 있을 때와 없을 때의 action 이 *같은 reward 분포* 를 산출. **text-only LLM 이 같은 reward 분포를 절반 비용으로 매칭 가능**.
 
@@ -237,8 +253,12 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 **Cost-of-pass milestone.** Phase 3b at B=1 이 strict 임계에서 *finite* cost-of-pass 를 등록하는 첫 cell: **strict-success 당 647 토큰**, vs Phase 0e baseline 의 `1.18 M` 와 모든 Phase 2 cell 의 `∞` 또는 거의-`∞` (strict 성공이 최대 2/100). Phase 0e 대비 ≈ 1800 × strict-cost-of-pass 개선, 가장 싼 Phase 2 의 strict 성공 cell (B=4: 668 k 토큰/strict-success) 대비 250 × 개선.
 
 **Plots:**
-- [`phase3b_pareto_strict.png`](../figures/phase3b_pareto_strict.png) — 모든 B 에서 옵션 인식 (녹색) 과 skip-options (오렌지) 사이 40-pp gap; B=1 이 두 곡선의 최좌측.
-- [`phase3b_strict_vs_budget.png`](../figures/phase3b_strict_vs_budget.png) — 같은 데이터, linear y-axis.
+
+![Phase 3b Pareto strict](../figures/phase3b_pareto_strict.png)
+*모든 B 에서 옵션 인식 (녹색) 과 skip-options (오렌지) 사이 40-pp gap; B=1 이 두 곡선의 최좌측.*
+
+![Phase 3b strict vs budget](../figures/phase3b_strict_vs_budget.png)
+*같은 데이터, linear y-axis. B=1 = 47 strict, B=2 dip 이후 회복하지만 B=1 이 dominant.*
 
 **왜 96 / 100 (㉗ static option-prevalence ceiling) 가까이 안 됐나?** ㉗ 의 96 은 *static upper bound* — 옵션 명세를 언급하는 goal 의 개수. "first-ASIN + 규칙 기반 옵션" 하의 실제 ceiling 은 더 낮음 — 선택된 ASIN 이 goal 옵션 값을 제 페이지에 갖고 있지 않을 수 있기 때문. ㉙ 이 53 미스를 분해; 미리보기:
 
@@ -396,7 +416,10 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 | frontier 멤버 중 HAL Generalist 인 것 | **6 / 6** (100 %) |
 | frontier 멤버 중 HF Open Deep Research 인 것 | 0 / 6 |
 
-**Pareto frontier 전체가 leaner framework.** HF Open Deep Research 어떤 configuration 도 cost-vs-accuracy frontier 위에 없음; iteration-heavy framework 가 만든 모든 운영점이 어떤 HAL Generalist Agent configuration 에 의해 dominated — 더 높은 정확도 + 더 낮은 비용. `docs/figures/hal_leaderboard_pareto.png` 참조.
+**Pareto frontier 전체가 leaner framework.** HF Open Deep Research 어떤 configuration 도 cost-vs-accuracy frontier 위에 없음; iteration-heavy framework 가 만든 모든 운영점이 어떤 HAL Generalist Agent configuration 에 의해 dominated — 더 높은 정확도 + 더 낮은 비용.
+
+![HAL leaderboard Pareto](../figures/hal_leaderboard_pareto.png)
+*32 agent 의 cost (log scale) vs accuracy. 검은 점선 = Pareto frontier. 6 frontier 점 모두 파란색 (HAL Generalist Agent), 주황색 (HF Open Deep Research) 에서는 0 점. 가장 비싼 점 ($2828, $1686, $1473) 이 가장 정확하지 *않다*는 것 — 더 많이 쓰는 게 더 잘 한다는 보장 없음.*
 
 **Same-model paired comparison (15 LLMs run under both frameworks).**
 
@@ -406,7 +429,10 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 | HAL framework 더 저렴 | 13 / 15 |
 | HAL framework cost-of-pass 우수 (USD per accuracy fraction) | **14 / 15** |
 
-유일한 예외는 `o3 Medium (Apr 2025)` — HAL Generalist 가 명백히 configuration anomaly (cost $2 828 vs HF 의 $136). 그 outlier 제외하면 leaner framework 가 모든 matched 모델에서 cost-of-pass dominate — **2.4× ~ 7.0×** (median ~3.3×). `docs/figures/hal_leaderboard_paired_models.png` 참조.
+유일한 예외는 `o3 Medium (Apr 2025)` — HAL Generalist 가 명백히 configuration anomaly (cost $2 828 vs HF 의 $136). 그 outlier 제외하면 leaner framework 가 모든 matched 모델에서 cost-of-pass dominate — **2.4× ~ 7.0×** (median ~3.3×).
+
+![HAL same-model paired](../figures/hal_leaderboard_paired_models.png)
+*같은 LLM backbone 을 두 framework 에서 돌린 15 쌍. 왼쪽: 정확도 비교. 오른쪽: cost-of-pass 비교 (log scale). leaner framework (파란색) 이 14/15 에서 cost-of-pass 우위.*
 
 **가장 비싼 agent 가 *가장 정확하지 않음*.** Top-10 most expensive Pareto-dominated runs 에 `Claude Opus 4 (HF Deep Research)` $1 686 / 57.58 % (vs `Claude Sonnet 4.5 (HAL)` $178 / 74.55 %), `Claude Opus 4.1 High (HF)` $1 474 / 25.45 % (즉 9th-most-expensive run 이 cheapest frontier 점의 *절반 이하* 정확도) 포함. iteration 더 많은 framework 의 경우 같은 모델에 order of magnitude 더 써도 *더 나쁜* 정확도 가능.
 

@@ -33,9 +33,15 @@ For findings ⑤–㉒ on single-image MCQ (ScienceQA, V*Bench), see [`vlm_budge
 The extreme version: on the loose-zi-known cohort the **oracle gets 22× the reward at roughly 2-3 orders of magnitude lower step cost** — the agent burns 23 k tokens to end up at reward 0.016 while a no-LLM, 3-step deterministic shortcut would have delivered reward 0.349 from the same starting state.
 
 **Headline plots** (tracked in `docs/figures/`):
-- [`phase1_sufficiency_hist.png`](../figures/phase1_sufficiency_hist.png) — sufficiency-point distribution per threshold; loose mass concentrated at `k = 0`.
-- [`phase1_wasted_rate_hist.png`](../figures/phase1_wasted_rate_hist.png) — wasted-iteration rate distribution; almost everything piles at `1.0`.
-- [`phase1_oracle_vs_agent_reward.png`](../figures/phase1_oracle_vs_agent_reward.png) — per-task scatter of agent's final reward vs oracle's reward at `k = 0`. The vertical band at `agent_reward = 0` going up to `oracle_reward ≈ 1.0` is the wasted-iteration story in one picture.
+
+![Phase 1 sufficiency point histogram](../figures/phase1_sufficiency_hist.png)
+*sufficiency-point distribution per threshold; loose mass concentrated at `k = 0` — 70 of 100 tasks were already answerable at step 0.*
+
+![Phase 1 wasted rate histogram](../figures/phase1_wasted_rate_hist.png)
+*wasted-iteration rate distribution; almost every task piles at `1.0` — the agent burns 100 % of its budget after the answer was already in hand.*
+
+![Phase 1 oracle vs agent reward](../figures/phase1_oracle_vs_agent_reward.png)
+*per-task scatter of agent's final reward (X) vs oracle's reward at `k = 0` (Y). The vertical band at `agent_reward = 0` going up to `oracle_reward ≈ 1.0` is the wasted-iteration story in one picture — where the agent gets 0, the oracle gets nearly perfect.*
 
 **Cost-of-pass implication.** Baseline `cost-of-pass = 323 k tokens / loose-success` (see Phase 0e summary). A hypothetical "stop at sufficiency point" agent would recover ~97 % of those tokens — placing the *theoretical floor* of cost-of-pass at roughly **9 k tokens / loose-success, a 34 × improvement**. That's the upper bound on what Phase 2's budget-conditioning + Phase 3's stopping classifier can extract.
 
@@ -77,8 +83,12 @@ The extreme version: on the loose-zi-known cohort the **oracle gets 22× the rew
 The LLM's *marginal* contribution is **24 successes for ~30 k extra tokens — about 1.25 k tokens per marginal success.** That marginal value is the search-query generation: the deterministic `extract_search_query` (≤ 4 content words from the goal) gets only 70 / 100 loose, while the LLM-generated full query at B=1 reaches 94 / 100. **The Phase 1 ㉓ "theoretical floor" of ≈9 k tokens was a 30 × overestimate** because it assumed agent tokens scaled with steps; in practice one LLM call is ~300 tokens.
 
 **Plots:**
-- [`phase2_pareto.png`](../figures/phase2_pareto.png) — cost-of-pass (loose) vs success rate, both conditions overlaid. Lower-left is better.
-- [`phase2_tokens_vs_budget.png`](../figures/phase2_tokens_vs_budget.png) — tokens-per-episode rises near-linearly with B.
+
+![Phase 2 Pareto curve](../figures/phase2_pareto.png)
+*cost-of-pass (loose) vs success rate, both conditions overlaid. Lower-left is better. **B=1 hard_truncation (leftmost point) sits on the frontier**.*
+
+![Phase 2 tokens vs budget](../figures/phase2_tokens_vs_budget.png)
+*tokens-per-episode rises near-linearly with B; success rate is roughly flat — so cost-of-pass scales near-exponentially.*
 
 **Interpretation.** Heritage ⑧ in its strongest form: **iteration adds nothing**. The LLM's value-add is concentrated in the very first action — choosing what to search for — and the rest of the trajectory is better handled by a no-LLM deterministic policy. Phase 0e burned 22 k tokens / episode on a 15-step budget that, in retrospect, was redirecting almost every step into the option-loop wasting pattern. The right paper-grade headline is *not* "fallback is 1000 × cheaper than the baseline" but **"on this benchmark, the agent loop is the wrong abstraction; one LLM-generated search + a deterministic stopper is on the Pareto frontier."**
 
@@ -168,7 +178,13 @@ The budget prompt **hurts the easy cohort by 0.036 and helps the hard cohort by 
 
 **Action-side observation.** With the deterministic fallback the same-first-action rate jumps from 0.46 to 0.95 — the safety net narrows the agent's first-action distribution to the search query, where image input has marginal effect anyway. The remaining divergence (Jaccard 0.44) lives in the option-click portion of the trajectory, which the fallback doesn't engage.
 
-**Plots:** [`phase2_image_blind_first_divergence.png`](../figures/phase2_image_blind_first_divergence.png) (no-fallback), [`phase2_image_blind_first_divergence_fallback_b8.png`](../figures/phase2_image_blind_first_divergence_fallback_b8.png) (fallback addendum).
+**Plots:**
+
+![Phase 2 image-blind first-divergence step (no-fallback)](../figures/phase2_image_blind_first_divergence.png)
+*The step at which the image-blind agent's action sequence first differs from the with-image agent's. Mass at step 0 — actions diverge immediately, but the divergences don't propagate to reward differences.*
+
+![Phase 2 image-blind first-divergence (fallback B=8 addendum)](../figures/phase2_image_blind_first_divergence_fallback_b8.png)
+*Same comparison with the forced-commit fallback wired in (advisor revision). Tighter pairing because both runs share the deterministic stopping rule.*
 
 **Interpretation.** Heritage ㉒ ("vanilla abstention is image-content blind") was about a no-abstain single-image MCQ; the WebShop translation is "the image input does not carry information that moves final reward". This is **strong support in the no-abstain setting**: the agent *uses* the image to choose individual actions (action-sequence Jaccard < 0.5), but the actions chosen with images and without images yield the *same reward distribution*. **A text-only LLM should match this agent's reward distribution at half the cost.**
 
@@ -237,8 +253,12 @@ Compared to the matched Phase 2 `hard_truncation` cells (skip-options fallback):
 **Cost-of-pass milestone.** Phase 3b at B=1 is the first cell to register a *finite* cost-of-pass at the strict threshold: **647 tokens / strict-success**, vs the Phase 0e baseline's `1.18 M` and every Phase 2 cell's `∞` or near-`∞` (since at most 2 / 100 strict successes there). That's a ≈ 1800 × strict-cost-of-pass improvement over Phase 0e and a 250 × improvement over the cheapest Phase 2 cell that registered any strict success at all (B=4: 668 k tokens / strict-success).
 
 **Plots:**
-- [`phase3b_pareto_strict.png`](../figures/phase3b_pareto_strict.png) — 40-pp gap between option-aware (green) and skip-options (orange) curves at every B; B=1 is the leftmost point on both curves.
-- [`phase3b_strict_vs_budget.png`](../figures/phase3b_strict_vs_budget.png) — same data, linear y-axis.
+
+![Phase 3b Pareto strict](../figures/phase3b_pareto_strict.png)
+*40-pp gap between option-aware (green) and skip-options (orange) curves at every B; B=1 is the leftmost point on both curves.*
+
+![Phase 3b strict vs budget](../figures/phase3b_strict_vs_budget.png)
+*Same data, linear y-axis. B=1 = 47 strict; B=2 dips, B=4/8 partly recovers but B=1 still dominates.*
 
 **Why not closer to 96 / 100 (the ㉗ static option-prevalence ceiling)?** ㉗'s 96 was a *static upper bound* — the count of goals that mention any option specification. The actual ceiling under "first-ASIN + rule-based options" is lower because the chosen ASIN may not have the goal's option values on its page. ㉙ decomposes the 53 misses; preview here:
 
@@ -396,7 +416,10 @@ The original goal text is information-dense (auto-generated by WebShop with ever
 | frontier members that are HAL Generalist | **6 / 6** (100 %) |
 | frontier members that are HF Open Deep Research | 0 / 6 |
 
-**The entire Pareto frontier is the leaner framework.** No HF Open Deep Research configuration sits on the cost-vs-accuracy frontier; every operating point produced by the more iteration-heavy framework is dominated by some HAL Generalist Agent configuration that achieves higher accuracy at lower cost. See `docs/figures/hal_leaderboard_pareto.png`.
+**The entire Pareto frontier is the leaner framework.** No HF Open Deep Research configuration sits on the cost-vs-accuracy frontier; every operating point produced by the more iteration-heavy framework is dominated by some HAL Generalist Agent configuration that achieves higher accuracy at lower cost.
+
+![HAL leaderboard Pareto](../figures/hal_leaderboard_pareto.png)
+*32 agents on cost (USD, log scale) vs accuracy. Black dashed line = Pareto frontier. **All 6 frontier points are blue (HAL Generalist Agent), 0 from orange (HF Open Deep Research)**. The most expensive runs ($2828, $1686, $1473) are *not* the most accurate — spending more on the same model produces *less* accuracy when the framework iterates more.*
 
 **Same-model paired comparison (15 LLMs run under both frameworks).**
 
@@ -406,7 +429,10 @@ The original goal text is information-dense (auto-generated by WebShop with ever
 | HAL framework cheaper | 13 / 15 |
 | HAL framework better cost-of-pass (USD per accuracy fraction) | **14 / 15** |
 
-The single exception is `o3 Medium (Apr 2025)`, where HAL Generalist evidently had a configuration anomaly (cost $2 828 vs HF's $136 at comparable accuracy). Excluding that outlier, the leaner framework dominates cost-of-pass on every matched model — by **2.4× to 7.0×** (median ~3.3×). See `docs/figures/hal_leaderboard_paired_models.png`.
+The single exception is `o3 Medium (Apr 2025)`, where HAL Generalist evidently had a configuration anomaly (cost $2 828 vs HF's $136 at comparable accuracy). Excluding that outlier, the leaner framework dominates cost-of-pass on every matched model — by **2.4× to 7.0×** (median ~3.3×).
+
+![HAL same-model paired](../figures/hal_leaderboard_paired_models.png)
+*Same LLM backbone run under both frameworks (n=15). Left: accuracy comparison. Right: cost-of-pass comparison (log scale). Leaner framework (blue) wins cost-of-pass on 14/15.*
 
 **Most expensive agents are *not* the most accurate.** The top-10 most expensive Pareto-dominated runs include `Claude Opus 4 (HF Deep Research)` at $1 686 / 57.58 % (vs `Claude Sonnet 4.5 (HAL)` at $178 / 74.55 %), `Claude Opus 4.1 High (HF)` at $1 474 / 25.45 % (i.e., the ninth-most-expensive run on the leaderboard achieves *less than half* the accuracy of the cheapest frontier point). Spending an order of magnitude more on the same model can produce *worse* accuracy when the agent framework iterates more.
 
