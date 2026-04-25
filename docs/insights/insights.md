@@ -2,7 +2,7 @@
 
 > Findings from running budget-conditioned VLM agents on WebShop (and downstream domains). Each finding numbered. The numbering is **continuous from `vlm_budget_eval/` ⑤–㉒** so cross-references stay clean: this project's findings start at ㉓.
 
-Last updated: 2026-04-25 (Phase 2 + 3a diagnostic + 3b option-aware sweep; ㉔ ㉕ ㉖ ㉗ ㉘ landed, n=100 each)
+Last updated: 2026-04-25 (Phase 2 + 3a + 3b option-aware sweep + 3b miss decomposition; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ landed)
 
 ## Heritage from `vlm_budget_eval/`
 
@@ -232,19 +232,23 @@ Compared to the matched Phase 2 `hard_truncation` cells (skip-options fallback):
 
 **Strict-threshold success jumps by 40–47 points at every budget**, capturing roughly half of the 96 / 100 structural ceiling identified in ㉗. Cost-of-pass(strict) drops by about three orders of magnitude where the Phase 2 cell had any successes at all (B=4: 668 k → 15.6 k tokens / strict success).
 
-**B=1 still dominates on every metric** — same as ㉔. Adding LLM iteration on top of the option-aware fallback only hurts: B=2 strict drops to 40, mean reward to 0.62, and cost-of-pass climbs roughly linearly with B. The pattern from Phase 2 ("iteration is noise") is a property of *the agent's value-add on this benchmark*, not of the fallback policy. The right Phase 3b headline is the same as ㉔: **the LLM contributes one search query; everything downstream is better handled by a deterministic stopping-and-option policy**.
+**B=1 dominates on every metric, and the B=2 dip is asymmetric, not random.** Paired comparison (`runs/phase3b_paired.json`) on the same 100 sessions: B=2 vs B=1 has 21 sessions better, 42 same, 37 worse — sign-test asymmetric (37 / (21 + 37) = 64 % worse, p ≈ 0.04). Strict-specific: B=2 *gains* 13 strict successes vs B=1, but *loses* 20 — net −7. Reading the trajectories, the dropped 20 are sessions where B=1's `click[first_asin]` (deterministic) found a viable product, but at B=2 the LLM's second action (an option-click or a re-search) drifted into a worse state that the option-matcher then couldn't recover. So **iteration *harms* on this benchmark, it doesn't merely add noise**: the LLM's marginal action is, in expectation, worse than the fallback's deterministic step. Combined with ㉔, the cleanest framing is: **the LLM contributes one search query; everything downstream is better handled by a deterministic stopping-and-option policy, and any extra LLM step is net-negative**.
+
+**Cost-of-pass milestone.** Phase 3b at B=1 is the first cell to register a *finite* cost-of-pass at the strict threshold: **647 tokens / strict-success**, vs the Phase 0e baseline's `1.18 M` and every Phase 2 cell's `∞` or near-`∞` (since at most 2 / 100 strict successes there). That's a ≈ 1800 × strict-cost-of-pass improvement over Phase 0e and a 250 × improvement over the cheapest Phase 2 cell that registered any strict success at all (B=4: 668 k tokens / strict-success).
 
 **Plots:**
 - [`phase3b_pareto_strict.png`](../figures/phase3b_pareto_strict.png) — 40-pp gap between option-aware (green) and skip-options (orange) curves at every B; B=1 is the leftmost point on both curves.
 - [`phase3b_strict_vs_budget.png`](../figures/phase3b_strict_vs_budget.png) — same data, linear y-axis.
 
-**Why isn't strict success 96 / 100 (the ㉗ ceiling)?** The remaining ~50 / 100 misses split across:
+**Why not closer to 96 / 100 (the ㉗ static option-prevalence ceiling)?** ㉗'s 96 was a *static upper bound* — the count of goals that mention any option specification. The actual ceiling under "first-ASIN + rule-based options" is lower because the chosen ASIN may not have the goal's option values on its page. ㉙ decomposes the 53 misses; preview here:
 
-1. **Goal-product attribute mismatch** — the agent's first-ASIN choice doesn't have the goal's required color (`color: country` on a product whose colors are {black, gray, light blue}). The committer marks the spec "addressed (no match)" and skips it. Lower bound on these cases: count of goals where every ASIN result has the wrong color.
-2. **Search-query precision** — the LLM-generated search query selects products that match on type/sleeve/etc. but miss a key attribute. A better search query (or 1 LLM-disambiguation call after seeing the search results) could close some of this.
-3. **Fallback's "first ASIN" pick** — when multiple products in the result page would each match a different subset of goal attributes, the committer takes the first regardless. A 1-extra-LLM-call ASIN-choice variant would test this.
+| bucket | n | meaning | direction |
+|---|---:|---|---|
+| (a) no match at all | 27 | first-ASIN page either had no options or had options that did not match the goal's spec values | bounded by ASIN choice → 3d-ii LLM disambiguation |
+| (b) all goal options matched, reward < 1 | 3 | scored partial reward on non-option attributes (sleeve, fit) | structural |
+| (c) partial match | 20 | some goal specs matched, others didn't (page lacks the missing color, *or* the matcher couldn't normalise a weird color name like `xnj-tshirt334-gray` → `gray`) | mix of 3d-i synonym matcher and 3d-ii ASIN choice |
 
-These are Phase 3c+ targets. The current 47 / 100 is a credible upper-half of the headroom for *zero-LLM-fallback-only* policies.
+So the practical ceiling under the *current* fallback architecture is roughly **47 + (some of bucket-a) + (some of bucket-c synonym subset) ≈ 65–80 / 100**. ㉗'s 96 / 100 is reachable only if both the matcher and the ASIN choice can be fixed.
 
 **Predictions corroborated / refuted (final tally for Phase 2 + 3).**
 - ⑧ — *strongly corroborated* via ㉔ (and ㉘ confirms iteration adds nothing on the strict threshold either).
@@ -252,4 +256,27 @@ These are Phase 3c+ targets. The current 47 / 100 is a credible upper-half of th
 - ⑮ — *refuted at predicted budget* (㉕).
 - ㉒ — *strongly corroborated* (㉖).
 
-**Where the data lives.** `runs/phase3b_option_aware/<UTC>_b<B>/{trajectories.jsonl, meta.json}` + `runs/phase3b_summary.json`. Reproduce: `scripts/run_phase3b.py --budget 1 --n-tasks 100` (needs vllm) → `scripts/run_phase3b_sweep.sh` (B=2,4,8) → `scripts/analyze_phase3b.py`. Total wall ≈ 16 min.
+**Where the data lives.** `runs/phase3b_option_aware/<UTC>_b<B>/{trajectories.jsonl, meta.json}` + `runs/phase3b_summary.json` + `runs/phase3b_paired.json`. Reproduce: `scripts/run_phase3b.py --budget 1 --n-tasks 100` (needs vllm) → `scripts/run_phase3b_sweep.sh` (B=2,4,8) → `scripts/analyze_phase3b.py` → `scripts/analyze_phase3b_paired.py`. Total wall ≈ 16 min.
+
+### ㉙ — Decomposing the 53 strict misses at Phase 3b B=1: the dominant gap is ASIN choice, not the option-matcher
+
+**Setup.** `scripts/decompose_strict_misses.py` replays each Phase 3b B=1 trajectory in the live env (deterministic — no LLM), reaches the product page that the fallback's first-ASIN pick lands on, and inspects the page-level option clickables vs the goal's option specs. Each strict miss buckets into:
+
+  (a) **no-match** — the agent's first-ASIN page had either no options at all, or had option clickables but none matched any of the goal's spec values
+  (b) **all-matched, attrs-miss** — every goal option spec was clicked successfully but reward < 1 because the goal contains non-option attributes (sleeve length, fit type, etc.) that aren't represented as clickable options on the page
+  (c) **partial match** — at least one option matched, at least one didn't; the unmatched specs split between "page genuinely lacks the value" and "matcher failed to normalise the spec value (e.g. `xnj-tshirt334-gray` → `gray`)"
+
+**Headline (`runs/phase3b_miss_decomposition.json`).**
+
+| bucket | n / 53 | implied direction |
+|---|---:|---|
+| (a) no-match | **27** (51 %) | Bounded by ASIN choice. LLM-disambiguating the search results before the deterministic click would target this directly (one extra LLM call per task; ~325 tokens of overhead would lift cost-of-pass(strict) from 647 to roughly 1.4 k assuming 100 % conversion of bucket (a)). |
+| (b) all-matched | **3** (6 %) | Structural — the goal expresses attributes that aren't option-clickable on this benchmark. Cannot be fixed by either matcher or ASIN improvements. |
+| (c) partial match | **20** (38 %) | A mix. Manual inspection of all 20 trajectories shows ~5–8 are "weird color names" (prefix-stripped: `xnj-tshirt334-gray` → `gray`, `e-purple` → `purple`, `heather grey` → `gray`) that a synonym + prefix-strip matcher could close, deterministically, with no extra LLM cost. The remaining ~12–15 are cases where the page genuinely lacks the goal's color (e.g. goal: `color: country` on a t-shirt whose colors are {black, gray, light blue}) — same root cause as bucket (a). |
+| other | 3 | Replay anomalies. |
+
+**What this says about Phase 3d direction.** A naive ASIN-disambiguation step (3d-ii: one LLM call after the search returns to pick from the top-N candidates) targets ~27 + ~12 ≈ 39 misses, lifting strict toward ~85 / 100 at the cost of one extra LLM call per task (~330 tokens, doubling cost-of-pass(strict) to ~1.3 k). A pure-deterministic synonym-matcher upgrade (3d-i) targets only ~5–8 misses — useful because it's free, but bounded.
+
+**Cumulative rule.** The pattern from ㉔ ㉕ ㉘ holds: any time the LLM is asked to do less, the system gets more accurate per token. ASIN disambiguation is the one place where the existing fallback genuinely cannot do the work — picking the right product among multiple candidates requires the goal text to be cross-referenced against the product titles in the result list, which is genuinely a language task.
+
+**Where the data lives.** `runs/phase3b_miss_decomposition.json` + summary `.txt`. Reproduce: `scripts/decompose_strict_misses.py` (needs only the bridge — the LLM is not used since the fallback is deterministic). Total wall ≈ 1 min for n=53.

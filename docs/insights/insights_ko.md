@@ -2,7 +2,7 @@
 
 > WebShop (및 후속 도메인)에서 budget-conditioned VLM 에이전트를 돌려 얻은 발견. 각 발견에 번호 부여. **번호는 `vlm_budget_eval/`의 ⑤–㉒에서 연속**되므로 cross-reference가 깔끔: 이 프로젝트의 발견은 ㉓부터 시작.
 
-마지막 업데이트: 2026-04-25 (Phase 2 + 3a 진단 + 3b option-aware sweep; ㉔ ㉕ ㉖ ㉗ ㉘ landed, n=100 each)
+마지막 업데이트: 2026-04-25 (Phase 2 + 3a + 3b 옵션 인식 sweep + 3b 미스 분해; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ landed)
 
 ## `vlm_budget_eval/` heritage
 
@@ -232,19 +232,23 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 
 **모든 budget 에서 strict 성공이 40–47 점 점프** — ㉗ 의 96 / 100 구조적 ceiling 의 약 절반을 capture. Phase 2 cell 이 success 가 있던 곳 (B=4) 에서는 cost-of-pass(strict) 가 약 3 orders of magnitude 떨어짐 (668 k → 15.6 k 토큰).
 
-**B=1 이 여전히 모든 metric 에서 dominant** — ㉔ 와 같음. 옵션 인식 fallback 위에 LLM iteration 을 더해도 손해만: B=2 strict 가 40 으로 떨어지고 mean reward 가 0.62, cost-of-pass 는 B 에 거의 선형으로 증가. Phase 2 의 패턴 ("iteration is noise") 은 *이 benchmark 에서 에이전트의 value-add* 의 속성이지 fallback 정책의 속성이 아님. Phase 3b 의 올바른 헤드라인도 ㉔ 와 같음: **LLM 은 search query 한 번을 기여, 그 이후 모든 것은 결정론적 stopping-and-option 정책이 더 잘 처리**.
+**B=1 이 모든 metric 에서 dominant 이고, B=2 dip 은 random 이 아닌 asymmetric.** Paired 비교 (`runs/phase3b_paired.json`) 같은 100 session: B=2 vs B=1 에서 21 better, 42 same, 37 worse — sign-test 비대칭 (37 / (21 + 37) = 64 % worse, p ≈ 0.04). strict 만 보면: B=2 가 B=1 대비 strict 13 *gain*, 20 *lose* — 순 −7. trajectory 를 읽어보면, 잃은 20 은 B=1 의 `click[first_asin]` 결정론적 선택이 viable product 를 찾았는데, B=2 에서 LLM 의 두 번째 action (옵션-클릭 또는 재검색) 이 worse state 로 drift 하고 옵션 매처가 회복 못한 case. **iteration 이 *harms*, 단순 noise 가 아님**: LLM 의 marginal action 은 기댓값상 fallback 의 결정론적 step 보다 나쁨. ㉔ 와 결합: **LLM 은 search query 한 번 기여, 그 이후는 결정론적 stopping-and-option 정책이 더 좋음, 추가 LLM step 은 net-negative**.
+
+**Cost-of-pass milestone.** Phase 3b at B=1 이 strict 임계에서 *finite* cost-of-pass 를 등록하는 첫 cell: **strict-success 당 647 토큰**, vs Phase 0e baseline 의 `1.18 M` 와 모든 Phase 2 cell 의 `∞` 또는 거의-`∞` (strict 성공이 최대 2/100). Phase 0e 대비 ≈ 1800 × strict-cost-of-pass 개선, 가장 싼 Phase 2 의 strict 성공 cell (B=4: 668 k 토큰/strict-success) 대비 250 × 개선.
 
 **Plots:**
 - [`phase3b_pareto_strict.png`](../figures/phase3b_pareto_strict.png) — 모든 B 에서 옵션 인식 (녹색) 과 skip-options (오렌지) 사이 40-pp gap; B=1 이 두 곡선의 최좌측.
 - [`phase3b_strict_vs_budget.png`](../figures/phase3b_strict_vs_budget.png) — 같은 데이터, linear y-axis.
 
-**왜 strict 가 96 / 100 (㉗ 천장) 이 안 됐나?** 남은 ~50 / 100 미스의 분해:
+**왜 96 / 100 (㉗ static option-prevalence ceiling) 가까이 안 됐나?** ㉗ 의 96 은 *static upper bound* — 옵션 명세를 언급하는 goal 의 개수. "first-ASIN + 규칙 기반 옵션" 하의 실제 ceiling 은 더 낮음 — 선택된 ASIN 이 goal 옵션 값을 제 페이지에 갖고 있지 않을 수 있기 때문. ㉙ 이 53 미스를 분해; 미리보기:
 
-1. **Goal-product attribute 미스매치** — 에이전트의 first-ASIN 선택이 goal 의 색상을 안 가지고 있는 product (`color: country` 인데 product 색상은 {black, gray, light blue}). committer 가 그 spec 을 "addressed (no match)" 로 마크하고 skip. Lower bound: 모든 ASIN result 가 잘못된 색상인 goal 의 개수.
-2. **Search-query 정밀도** — LLM 생성 query 가 type/sleeve 등을 매칭한 product 를 고르는데 핵심 attribute 를 놓침. 더 좋은 search query (또는 search 결과를 본 후 1 LLM-disambiguation call) 가 일부를 close.
-3. **Fallback 의 "first ASIN" pick** — 결과 페이지에 여러 product 가 각자 다른 goal attribute subset 을 매칭할 때 committer 가 첫 번째 무조건 선택. 1-extra-LLM-call ASIN-choice variant 가 이를 검증.
+| bucket | n | 의미 | 방향 |
+|---|---:|---|---|
+| (a) no match at all | 27 | first-ASIN 페이지에 옵션 없거나, 있어도 goal spec 값과 매칭 안 됨 | ASIN 선택에 bound → 3d-ii LLM disambiguation |
+| (b) all matched, reward < 1 | 3 | 옵션 외 attribute (sleeve, fit) 에서 부분 점수 | 구조적 |
+| (c) partial match | 20 | 일부 spec 매칭, 일부 미스; 미스 spec 은 "page 에 값이 진짜 없음" 또는 "매처가 weird color name 정규화 실패" 로 분리 | 3d-i 동의어 매처 + 3d-ii ASIN 선택 mix |
 
-이것은 Phase 3c+ 의 타겟. 현재 47 / 100 은 *zero-LLM-fallback-only* 정책의 credible upper-half 이다.
+따라서 *현재* fallback 아키텍처 하의 실제 ceiling 은 약 **47 + (bucket-a 일부) + (bucket-c 동의어 subset) ≈ 65–80 / 100**. ㉗ 의 96 / 100 은 매처와 ASIN 선택 모두 고치면 도달 가능.
 
 **예측 corroborate / refute (Phase 2 + 3 최종 tally).**
 - ⑧ — *강하게 corroborated* (㉔, ㉘ 도 strict threshold 에서 iteration 의 무의미함을 추가 확인).
@@ -252,4 +256,27 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 - ⑮ — *예측 budget 에서 직접 refuted* (㉕).
 - ㉒ — *강하게 corroborated* (㉖).
 
-**데이터 위치.** `runs/phase3b_option_aware/<UTC>_b<B>/{trajectories.jsonl, meta.json}` + `runs/phase3b_summary.json`. 재현: `scripts/run_phase3b.py --budget 1 --n-tasks 100` (vllm 필요) → `scripts/run_phase3b_sweep.sh` (B=2,4,8) → `scripts/analyze_phase3b.py`. Total wall ≈ 16 분.
+**데이터 위치.** `runs/phase3b_option_aware/<UTC>_b<B>/{trajectories.jsonl, meta.json}` + `runs/phase3b_summary.json` + `runs/phase3b_paired.json`. 재현: `scripts/run_phase3b.py --budget 1 --n-tasks 100` (vllm 필요) → `scripts/run_phase3b_sweep.sh` (B=2,4,8) → `scripts/analyze_phase3b.py` → `scripts/analyze_phase3b_paired.py`. Total wall ≈ 16 분.
+
+### ㉙ — Phase 3b B=1 의 53 strict 미스 분해: dominant gap 은 옵션 매처가 아닌 ASIN 선택
+
+**Setup.** `scripts/decompose_strict_misses.py` 가 각 Phase 3b B=1 trajectory 를 live env 에서 replay (결정론적 — LLM 불필요), fallback 의 first-ASIN pick 이 도달한 product page 에 도달, 페이지 레벨 옵션 클릭러블 vs goal 옵션 명세를 비교. 각 strict 미스를 다음과 같이 분류:
+
+  (a) **no-match** — 에이전트의 first-ASIN 페이지에 옵션이 아예 없거나, 옵션 클릭러블이 있어도 goal 의 spec 값과 매칭 안 됨
+  (b) **all-matched, attrs-miss** — 모든 goal 옵션 spec 이 성공적으로 클릭되었으나 reward < 1, goal 의 비-옵션 attribute (sleeve length, fit type 등) 가 페이지에서 클릭러블이 아님
+  (c) **partial match** — 일부 옵션 매칭, 일부 미매칭; 미매칭 spec 은 "페이지에 진짜로 값이 없음" 과 "매처가 spec 값 정규화 실패 (예: `xnj-tshirt334-gray` → `gray`)" 로 분리
+
+**Headline (`runs/phase3b_miss_decomposition.json`).**
+
+| bucket | n / 53 | 함의된 방향 |
+|---|---:|---|
+| (a) no-match | **27** (51 %) | ASIN 선택에 bound. 결정론적 클릭 전 LLM 으로 search 결과 disambiguate 가 직접 타겟 (task 당 한 번 추가 LLM 호출; ~325 토큰 오버헤드 → bucket (a) 100 % 변환 가정 시 cost-of-pass(strict) 647 → ~1.4 k). |
+| (b) all-matched | **3** (6 %) | 구조적 — goal 이 표현하는 attribute 가 이 benchmark 에서 옵션-클릭러블 아님. 매처/ASIN 개선으로 못 고침. |
+| (c) partial match | **20** (38 %) | mix. 20 trajectory 수동 검사 결과 ~5–8 은 "weird color name" (접두사 strip: `xnj-tshirt334-gray` → `gray`, `e-purple` → `purple`, `heather grey` → `gray`) 로 동의어 + 접두사 strip 매처가 결정론적으로 close 가능, LLM 비용 0. 나머지 ~12–15 는 페이지에 goal 색상이 진짜 없음 (예: goal `color: country` t-shirt 색상이 {black, gray, light blue}) — bucket (a) 와 root cause 동일. |
+| other | 3 | Replay anomaly. |
+
+**Phase 3d 방향에 대한 함의.** 단순 ASIN-disambiguation step (3d-ii: search 후 top-N 후보에서 1 LLM 호출로 pick) 은 ~27 + ~12 ≈ 39 미스를 타겟, strict 를 ~85 / 100 까지 끌어올림 (task 당 1 LLM 호출 추가 ~330 토큰; cost-of-pass(strict) ~1.3 k 로 두 배). 순수 결정론적 동의어 매처 upgrade (3d-i) 은 ~5–8 미스만 — 무료라서 좋지만 bound 됨.
+
+**누적 규칙.** ㉔ ㉕ ㉘ 의 패턴 유지: LLM 에게 적게 하라고 할 때마다 시스템이 토큰당 더 정확. ASIN disambiguation 만이 기존 fallback 이 진짜로 못하는 자리 — 여러 candidate 중 옳은 product 를 고르려면 goal 텍스트를 result list 의 product title 과 cross-reference 해야 하는데 그것은 진정한 language task 임.
+
+**데이터 위치.** `runs/phase3b_miss_decomposition.json` + summary `.txt`. 재현: `scripts/decompose_strict_misses.py` (bridge 만 필요 — fallback 결정론적이라 LLM 불필요). Total wall ≈ 1 분 (n=53).
