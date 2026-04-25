@@ -2,7 +2,7 @@
 
 > 살아 있는 진행 추적 문서. **paper-scope 계획은 [`project_ko.md`](./project_ko.md)** (변경 금지에 가까운 reference), 이 문서는 그 계획 대비 현재 어디까지 왔는지 + 다음 단위 작업 + 인사이트 발굴 액션을 정리한다. 의미 있는 변화가 있을 때마다 업데이트.
 
-마지막 업데이트: 2026-04-25 (Phase 3a + 3b + 3d-ii 완료; ㉘ paired tightening + ㉙ decomposition + ㉚ ASIN-disambig negative result; ㉔–㉚ landed)
+마지막 업데이트: 2026-04-25 (Phase 2 + 3 완전히 닫힘; ㉘–㉛ landed; 누적 결론: WebShop 에서 agent loop 는 잘못된 추상화)
 
 ---
 
@@ -143,15 +143,16 @@
 
 ## 6. 다음 단위 작업 (now-doing)
 
-→ **Phase 3d-i (next-up)**: 결정론적 동의어 매처 (LLM 불필요). Phase 3a/3b/3d-ii 완료 (㉗ ㉘ ㉙ ㉚). 남은 lever 는 작지만 무료인 동의어/접두사-strip 매처 upgrade. Phase 3c (cross-VLM) 는 *deprioritised* — ㉚ 가 LLM 의 marginal contribution 이 retrieval 에 제약되어도 negative 임을 보여줬으므로 다른 VLM 도 같은 결과 재현일 뿐.
+→ **Phase 4 / Paper draft (next-up)**: Phase 2 + 3 모두 완료. ㉛ 이 동의어 매처 질문을 닫음 — 무료 결정론적 upgrade 도 strict 를 47 위로 못 올림 — WebShop 의 reward 함수가 정확한 attribute 매치를 요구, approximate 매치는 credit 안 함. B=1 + OptionAwareCommitter cell 이 이 benchmark 의 실현 가능한 Pareto-optimal 점.
 
-- [x] **3a. Strict-threshold 진단** — `scripts/analyze_goal_options.py` + `scripts/analyze_strict_gap.py`. ㉗.
-- [x] **3b. Option-aware policy variant** — `src/agent_budget_eval/option_aware.py` + `scripts/run_phase3b.py`. B ∈ {1, 2, 4, 8} sweep. ㉘ (B=1 best). ㉙ decomposition. ㉚ ASIN-disambig negative result.
-- [ ] **3d-i. 동의어 / 접두사-strip 매처** — `_match_option_clickable` 을 (a) `xnj-tshirt334-`, `e-`, `z-`, `a3-` 같은 접두사 strip, (b) `grey` ↔ `gray` 매핑, (c) `heather grey` → `gray` 접두사 strip 후 매칭 으로 확장. 추정 lift: bucket-c 에서 5–8 strict. 무료 (LLM 없음).
-- [ ] ~~3c. Cross-VLM check~~ — *deprioritised*. 이 benchmark 의 흥미로운 질문은 "LLM 이 무엇이라도 추가하는가?" 였고 ㉚ 가 no 라고 답함. Cross-VLM 은 그 결론을 바꾸지 않음.
-- [ ] *(open)* 진짜 ceiling 은 어디인가? 3d-i 후 "first-ASIN + 규칙 기반 옵션" 하의 실제 ceiling 은 약 47 + (5–8) = 52–55 / 100. ㉗ 의 static 96 ceiling 은 어떤 LLM-only 접근으로도 도달 불가 — BM25 retrieval set 에 항상 goal 의 색상/크기를 가진 product 가 있는 건 아니기 때문.
+- [x] **3a. Strict-threshold 진단** — ㉗.
+- [x] **3b. Option-aware policy variant** — ㉘ (B=1 best). ㉙ decomposition. ㉚ ASIN-disambig negative result.
+- [x] **3d-i. 동의어 / 접두사-strip 매처** — ㉛. Strict 성공 47 그대로; 매처는 더 많이 click 하지만 WebShop 의 exact-match reward 가 credit 안 함.
+- [ ] ~~3c. Cross-VLM check~~ — ㉚ 의 결과로 *deprioritised*.
+- [ ] **4a. GAIA token-cost runs** *(stretch)* — GAIA subset 의 minimal agent 로 "iteration is noise" 가 WebShop 외에서 generalize 하는지 검증.
+- [ ] **5. Paper draft** — ㉔ ㉕ ㉖ ㉘ ㉚ ㉛ 이 헤드라인. Section 3 = Phase 1 ㉓; Section 4 = Phase 2 budget sweep + cohort split + image-blind; Section 5 = Phase 3 옵션 인식 + ASIN-disambig negative + matcher-doesn't-help; Section 6 = related work + limitations (특히: BM25 retrieval set 이 latent bound; WebShop reward 가 exact-match).
 
-Phase 2 + 3 누적 결론: **WebShop 에서 agent loop 는 잘못된 추상화. LLM 생성 검색 한 번 + 결정론적 옵션 인식 stopper + BM25 의 first ASIN 이 cost-of-pass(strict) Pareto 경계 (strict success 당 647 토큰).**
+**Phase 2 + 3 누적 결론** (최종, 9 개 cell × 100 session 후): **WebShop 에서 agent loop 는 잘못된 추상화. LLM 생성 검색 query 한 번 + 결정론적 옵션 인식 stopper 가 cost-of-pass(strict) Pareto 경계 (strict-success 당 647 토큰) — 테스트한 모든 추가 LLM step 은 모든 metric 에서 net-negative.**
 
 ---
 
@@ -171,3 +172,4 @@ Phase 2 + 3 누적 결론: **WebShop 에서 agent loop 는 잘못된 추상화. 
 | 2026-04-25 | Phase 2 advisor revisions + Phase 3a diagnostic. (1) B=3 sweep cell 이 heritage ⑮ "anti-calibration flip at b=3" 을 예측 지점에서 직접 검증 — 트렌드를 깨끗이 보간, ⑮ refute 가 firm. (2) `image_blind_fallback` at B=8 (`hard_truncation` B=8 와 paired) 이 ㉖ 를 tighten — paired reward delta 가 0 과 통계적으로 구분 불가 (mean -0.026, sign test p≈0.6 on 27/23 split), 토큰 비용 절반 → image-blind 가 cost-of-pass 상 Pareto-better. (3) ㉔ 헤드라인 reframe — "1000× cheaper" 에서 "iteration 은 가치를 추가하지 않음 — LLM 한 번 (search-query) + 결정론적 stopping 이 Pareto 경계"; LLM 의 marginal contribution 은 Phase 1 oracle k=0 floor 위로 ~24 success / ~30k 토큰. (4) Phase 3a static-+-paired analysis (`scripts/analyze_goal_options.py` + `analyze_strict_gap.py`): 96 / 100 goal 이 옵션 요구, skip-options fallback 하의 strict ceiling ~4 / 100, 달성 0-3. Finding ㉗. **Phase 3b headroom 최대 50 ×** for strict success 시 option-aware policy 작동. |
 | 2026-04-25 | Phase 3b 완료. `OptionAwareCommitter` (`src/agent_budget_eval/option_aware.py`) 는 stateful 정책으로 goal text 에서 옵션 명세를 추출, product page 에서 size/color/fit 매칭 옵션을 클릭 후 Buy Now. `VanillaAgent.run_episode(option_aware_commit=True)` 로 plumbing. B ∈ {1, 2, 4, 8} sweep, n=100: strict 성공 **47 / 40 / 44 / 44** vs Phase 2 hard_truncation **0 / 0 / 1 / 2** (Δ +40~+47 every cell). **B=1 모든 metric 에서 best** — strict 47, medium 77, mean reward 0.713, 304 토큰/ep, cost-of-pass(strict) 647. ㉔ 의 iteration-is-noise 패턴이 옵션 인식 fallback 위에서도 유지. 새 plot: `docs/figures/phase3b_pareto_strict.png`, `phase3b_strict_vs_budget.png`. Finding ㉘ in `docs/insights/insights{,_ko}.md`. **㉗ 구조적 ceiling 의 절반을 규칙 기반, zero-extra-LLM 정책으로 capture**. 다음: Phase 3c cross-VLM check + Phase 3d disambiguation 으로 남은 ~50 strict miss 추적. |
 | 2026-04-25 | Phase 3b paired tightening (㉘) + decomposition (㉙) + Phase 3d-ii (㉚). (1) `analyze_phase3b_paired.py` 가 같은 100 session 에서 B=2 vs B=1 의 21 better / 42 same / 37 worse 보임 (sign-test 비대칭, p ≈ 0.04); strict 13 gain / 20 lose — net −7. **Iteration *harms*, 단순 noise 가 아님**. ㉘ 업데이트. (2) `decompose_strict_misses.py` 가 Phase 3b B=1 의 53 미스 분해: 27 ASIN 선택 bound, 3 구조적, 20 partial match (~5–8 은 동의어 매처가 close 가능). ㉙ landed. (3) `AsinDisambigAgent` + `scripts/run_phase3d_asin_disambig.py`: search + 1 LLM ASIN-pick + 옵션 인식 fallback. ㉙ 의 분해는 strict ~85 까지 lift 예측; **실제로 strict 38 (Phase 3b 의 47 대비 −9)**. LLM 의 ASIN re-ranking 이 BM25 의 첫 결과보다 *나쁨*. ㉚ landed. **가장 강한 "iteration is noise" 결과 — retrieval 로 제약된 LLM 사용도 net-negative.** Phase 3c (cross-VLM) 는 deprioritised, LLM 의 marginal contribution 이 모델 무관하게 negative. 다음: Phase 3d-i (결정론적 동의어 매처) — strict gap 닫을 유일한 남은 lever. |
+| 2026-04-25 | Phase 3d-i (㉛) — 동의어 + 접두사-strip 매처. `_match_option_clickable` 을 접두사-strip (`xnj-`, `e-`, `z-`, `a3-`, `c2-` — `\d+-` 또는 single-letter 패턴으로 가드해서 `xx-large` 영향 없음), `grey ↔ gray`, `heather <color>` → `<color>` 재작성으로 확장. 6 new test, 18 total green. **업그레이드된 매처로 B=1 재실행하면 동일한 headline 수치**: strict 47, mean reward 0.713, 304 tokens/ep. 매처는 더 많이 click 함 (`commit_steps_mean` 3.52 → 3.55) 하지만 click 시퀀스가 다른 3 session 에서 reward 변경 없음 — **WebShop 의 reward 함수가 정확한 attribute 매치를 요구** — `gray` 가 `heather grey` 를 credit 안 함. **실제 ceiling 은 ≈ 47 / 100 strict, ㉗ 의 static 96 이 아님**. Phase 2 + 3 완전히 닫힘. Heritage tally 최종: ⑧ corroborated (㉔ ㉘ ㉚ ㉛), ⑪ partially corroborated (㉕), ⑮ 예측 budget 에서 직접 refuted (㉕), ㉒ strongly corroborated (㉖). 다음: Phase 4 stretch (GAIA generalisation) 또는 Phase 5 paper draft. |
