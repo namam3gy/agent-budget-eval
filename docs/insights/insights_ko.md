@@ -2,7 +2,7 @@
 
 > WebShop (및 후속 도메인)에서 budget-conditioned VLM 에이전트를 돌려 얻은 발견. 각 발견에 번호 부여. **번호는 `vlm_budget_eval/`의 ⑤–㉒에서 연속**되므로 cross-reference가 깔끔: 이 프로젝트의 발견은 ㉓부터 시작.
 
-마지막 업데이트: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b 미스 분해 + 3d-ii ASIN disambig; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ landed)
+마지막 업데이트: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b 미스 분해 + 3d-ii ASIN disambig + 3d-i synonym matcher; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ ㉛ landed; Phase 2 + 3 누적 결론)
 
 ## `vlm_budget_eval/` heritage
 
@@ -315,3 +315,40 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 **3d-i (동의어 매처) 와 3c (cross-VLM) 의 위치.** 동의어 매처가 이제 strict gap 을 결정론적으로 닫을 유일한 남은 lever. ㉙ 은 ~5–8 미스 회복 가능 추정. 3c (cross-VLM) 는 흥미롭지 않게 됨 — LLM 의 marginal contribution 이 *negative* 임을 이미 알고, 다른 VLM 으로 동일 disambig task 돌려도 ㉚ 재현일 뿐.
 
 **데이터 위치.** `runs/phase3d_asin_disambig/<UTC>/trajectories.jsonl` + meta + (per session) `commit_fallback_actions`. 재현: `scripts/run_phase3d_asin_disambig.py --n-tasks 100` (vllm 필요). Total wall ≈ 4 분.
+
+### ㉛ — Phase 3d-i: 동의어 + 접두사-strip 매처가 더 많은 click 을 emit 하지만 WebShop reward 가 credit 안 함 — 결정론적 옵션 인식 fallback 의 strict ceiling 은 ≈ 47 / 100, 96 가 아님
+
+**Setup.** Phase 3d-i 가 `_match_option_clickable` (`src/agent_budget_eval/option_aware.py`) 를 다음으로 확장:
+
+- 접두사 strip: spec 값에서 SKU 모양 접두사 (`xnj-tshirt334-`, `e-`, `z-`, `a3-`, `c2-`) 를 제거 (regex 가 접두사에 ≥1 digit 또는 single-letter + 하이픈을 요구해서 `xx-large` 같은 size 이름은 영향 없음).
+- 동의어 테이블: `grey ↔ gray`.
+- `heather <color>` → `<color>` 재작성.
+
+업그레이드된 매처로 Phase 3b 를 B=1 에 재실행 (`runs/phase3di_synonym_matcher/<UTC>_b1/`). 매처용 6 개 새 pure test; 18 test 모두 green.
+
+**Headline.** **Strict 47 / 100 (Phase 3b ㉘ 와 변동 없음)**, mean reward 0.713 (변동 없음), 304 tokens / ep (변동 없음). cost-of-pass(strict) 647 (변동 없음). 매처는 *더 많이* click 을 emit — `commit_steps_mean` 이 3.52 → 3.55. 그런데 click sequence 가 다른 3 session (36, 40, 62) 의 reward 가 Phase 3b run 과 동일. 예시:
+
+- session 36 (goal `color: heather grey`): old 매처는 color 스킵, `xx-large` 만 click; new 매처는 `gray` (matched via `heather grey` → `gray`) 그 다음 `xx-large` click. 둘 다 reward 0.3.
+- session 40 (`color: heather grey`, `fit type: women`, `size: small`): 동일한 click 변경, 동일한 reward 0.3.
+- session 62 (`color: c2-wine`, `size: xx-large`): old 매처는 color 스킵, `xx-large` 만 click; new 매처는 접두사 strip 으로 `wine` 만들고 `a1-wine red` (substring 매칭) 클릭 후 size. 둘 다 reward 0.667.
+
+**왜 매처가 도움 안 되나.** **WebShop 의 reward 함수가 approximate color match 를 credit 안 함.** Goal `color: heather grey` 는 product 의 *정확한* attribute 문자열과 비교; `gray` (매처의 synonym) 은 no match 로 grade. Goal `c2-wine` vs `a1-wine red` 도 마찬가지로 full-credit 아님. 매처 upgrade 는 메커니즘적으로 옳음 — 원래 놓친 색상을 click — 하지만 그 click 이 WebShop 의 "다른 attribute 값" 바스켓에 land 해서 reward 를 안 바꿈.
+
+**따라서 현재 architecture 하의 실제 ceiling 은 ≈ 47 / 100 strict success.** ㉗ 의 static option-prevalence ceiling (96 / 100) 은 옵션을 *언급하는* goal 의 upper bound 였음; 실제 reward 함수는 정확한 매치를 요구, BM25 retrieval set 이 항상 goal 의 정확한 색상/크기 문자열을 가진 product 를 포함하지 않음. 남은 ~50-strict gap 을 닫으려면 (a) BM25 retrieval 확장 (이 benchmark 에서 우리 통제 밖 — search query 언어가 유일한 handle) 또는 (b) benchmark 자체를 바꿔야 함.
+
+**Phase 2 + 3 누적 결론.** 이 WebShop instance 의 Pareto-optimal cell 은:
+
+  LLM 생성 검색 query 한 번 (~300 토큰) +
+  goal 매칭 size/color/fit 옵션을 Buy Now 전 click 하는 결정론적 OptionAwareCommitter
+
+  → strict 성공 47 / 100, medium 77 / 100, loose 94 / 100, cost-of-pass(strict) strict-success 당 647 토큰.
+
+이 benchmark 에서 *어떤* 추가 LLM step 도 — 추가 검색 refinement (B=2+), 검색 결과 re-ranking (3d-ii), 다른 agent action 삽입 — 우리가 추적하는 모든 metric 에서 net-negative 로 측정. 헤드라인은 (a) Phase 2 budget sweep, (b) Phase 3b 옵션 인식 sweep, (c) Phase 3d-ii ASIN-disambiguation 에 걸쳐 robust. Phase 3d-i 는 무료 결정론적 upgrade 도 strict 를 47 위로 못 올림을 보여줌 — reward 함수가 동의어 테이블이 줄 수 있는 종류의 매치를 credit 안 하기 때문.
+
+**예측 corroborate / refute (Phase 2 + 3 최종 tally).**
+- ⑧ — *강하게 corroborated* via ㉔ ㉘ ㉚ ㉛ (테스트한 모든 형태의 iteration).
+- ⑪ — *부분 corroborated* (㉕).
+- ⑮ — *예측 budget 에서 직접 refuted* (㉕).
+- ㉒ — *강하게 corroborated* (㉖).
+
+**데이터 위치.** `runs/phase3di_synonym_matcher/<UTC>_b1/trajectories.jsonl` + meta. 재현: `scripts/run_phase3b.py --budget 1 --n-tasks 100 --out-base runs/phase3di_synonym_matcher` (vllm 필요; 매처 upgrade 는 `src/agent_budget_eval/option_aware.py` 에 있고 runner 코드 변경 없이 동작). Total wall ≈ 1 분.

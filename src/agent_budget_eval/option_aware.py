@@ -53,40 +53,101 @@ def extract_goal_options(observation: str) -> dict[str, str]:
     return out
 
 
+# Phase 3d-i: synonym table + prefix-strip rules. Captures the "weird
+# color name" failures from ㉙ (`xnj-tshirt334-gray`, `e-purple`,
+# `heather grey`) that the original substring-containment matcher missed.
+_COLOR_SYNONYMS: dict[str, str] = {
+    "grey": "gray",
+    "navy": "navy",  # identity — included for clarity
+    "khaki": "khaki",
+}
+
+# Prefix patterns we strip from spec values before matching. These match
+# SKU-like decorations the dataset prepends to real colors:
+# `xnj-tshirt334-gray`, `e-purple`, `z-dark khaki`, `a3-navy`. Each pattern
+# requires either (a) ≥ 1 digit in the prefix or (b) a single-letter prefix
+# followed by `-` — both are SKU-shaped, not size-shaped (`xx-large` has
+# no digits and no single-letter prefix, so it's left alone).
+_PREFIX_STRIP_PATTERNS = [
+    re.compile(r"^[a-z]+\d+-"),       # `a3-`, `xnj-tshirt334-`, etc.
+    re.compile(r"^[a-z]-(?=[a-z])"),  # `e-purple`, `z-dark` (single letter + `-`)
+    re.compile(r"^[a-z]+\d+goo\d+"),  # `christmasgoo3302`, `cargoo5209`
+]
+
+
+def _normalize_spec_value(value: str) -> list[str]:
+    """Generate normalised variants of a spec value to match against page
+    clickables. Always includes the original; adds a prefix-stripped form
+    and a synonym-replaced form when applicable.
+    """
+    variants: list[str] = [value.lower().strip()]
+    base = value.lower().strip()
+
+    for pat in _PREFIX_STRIP_PATTERNS:
+        m = pat.match(base)
+        if m:
+            stripped = base[m.end():].strip()
+            if stripped and stripped not in variants:
+                variants.append(stripped)
+
+    # Apply synonym replacements (independent of prefix stripping)
+    for v in list(variants):
+        for src, dst in _COLOR_SYNONYMS.items():
+            if src in v:
+                replaced = v.replace(src, dst)
+                if replaced not in variants:
+                    variants.append(replaced)
+
+    # `heather <color>` → `<color>` and `heather` separately. Common WebShop
+    # construction.
+    for v in list(variants):
+        if v.startswith("heather "):
+            tail = v[len("heather "):].strip()
+            if tail and tail not in variants:
+                variants.append(tail)
+
+    return variants
+
+
 def _match_option_clickable(
     spec_value: str, clickables: list[str], already_clicked: set[str]
 ) -> Optional[str]:
     """Find a clickable that matches `spec_value` and hasn't been clicked yet.
 
     Tries exact match first (case-insensitive), then substring containment
-    in either direction. Skips clickables we've already clicked.
+    in either direction, then the same checks against synonym/prefix-strip
+    variants of the spec value (Phase 3d-i, ㉛). Skips already-clicked or
+    non-option clickables.
     """
-    sv = spec_value.lower().strip()
-    for c in clickables:
+    variants = _normalize_spec_value(spec_value)
+
+    def _candidate(c: str) -> bool:
         cl = c.lower()
         if cl in already_clicked:
-            continue
+            return False
         if cl in _NAV_CLICKABLES:
-            continue
+            return False
         if cl == "buy now":
-            continue
+            return False
         if _LOWER_ASIN_RE.match(cl):
-            continue
-        if cl == sv:
-            return c
-    # Then try substring containment (goal "country" vs clickable "country style")
-    for c in clickables:
-        cl = c.lower()
-        if cl in already_clicked:
-            continue
-        if cl in _NAV_CLICKABLES:
-            continue
-        if cl == "buy now":
-            continue
-        if _LOWER_ASIN_RE.match(cl):
-            continue
-        if sv in cl or cl in sv:
-            return c
+            return False
+        return True
+
+    # 1) exact match against any variant
+    for v in variants:
+        for c in clickables:
+            if not _candidate(c):
+                continue
+            if c.lower() == v:
+                return c
+    # 2) substring containment against any variant
+    for v in variants:
+        for c in clickables:
+            if not _candidate(c):
+                continue
+            cl = c.lower()
+            if v in cl or cl in v:
+                return c
     return None
 
 

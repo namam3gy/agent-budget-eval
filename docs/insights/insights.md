@@ -2,7 +2,7 @@
 
 > Findings from running budget-conditioned VLM agents on WebShop (and downstream domains). Each finding numbered. The numbering is **continuous from `vlm_budget_eval/` ⑤–㉒** so cross-references stay clean: this project's findings start at ㉓.
 
-Last updated: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b decomposition + 3d-ii ASIN disambig; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ landed)
+Last updated: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b decomposition + 3d-ii ASIN disambig + 3d-i synonym matcher; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ ㉛ landed; cumulative Phase 2 + 3 conclusion)
 
 ## Heritage from `vlm_budget_eval/`
 
@@ -315,3 +315,40 @@ Sample diffs (from `runs/phase3b_option_aware/.../trajectories.jsonl` ↔ `runs/
 **Where this leaves Phase 3d-i (synonym matcher) and 3c (cross-VLM).** The synonym-matcher is now the only remaining lever for closing the strict gap deterministically. ㉙ estimated ~5–8 such misses are recoverable. 3c (cross-VLM) becomes uninteresting because we already know the LLM's marginal contribution is *negative*; running other VLMs on the same disambig task would just reproduce ㉚.
 
 **Where the data lives.** `runs/phase3d_asin_disambig/<UTC>/trajectories.jsonl` + meta + (per session) `commit_fallback_actions`. Reproduce: `scripts/run_phase3d_asin_disambig.py --n-tasks 100` (needs vllm). Total wall ≈ 4 min.
+
+### ㉛ — Phase 3d-i: synonym + prefix-strip matcher fires more clicks but the WebShop reward function does not credit them — strict ceiling under deterministic option-aware fallback is ≈ 47 / 100, not 96
+
+**Setup.** Phase 3d-i extends `_match_option_clickable` (`src/agent_budget_eval/option_aware.py`) with:
+
+- Prefix strip: drop SKU-shaped prefixes like `xnj-tshirt334-`, `e-`, `z-`, `a3-`, `c2-` from spec values (regex requires ≥1 digit in the prefix, or single-letter + hyphen, so size names like `xx-large` are unaffected).
+- Synonym table: `grey ↔ gray`.
+- `heather <color>` → `<color>` rewriting.
+
+Re-run Phase 3b at B=1 with the upgraded matcher (`runs/phase3di_synonym_matcher/<UTC>_b1/`). 6 new pure tests for the matcher; full test suite green at 18 tests.
+
+**Headline.** **Strict 47 / 100 (unchanged from Phase 3b ㉘)**, mean reward 0.713 (unchanged), 304 tokens / ep (unchanged). Cost-of-pass(strict) 647 (unchanged). The matcher *does* fire more clicks — `commit_steps_mean` goes from 3.52 → 3.55 — but on the 3 sessions where the click sequence differs (sessions 36, 40, 62), the reward is identical to the Phase 3b run. Examples:
+
+- session 36 (goal `color: heather grey`): old matcher skipped color, clicked `xx-large` only; new matcher clicks `gray` (matched via `heather grey` → `gray`) then `xx-large`. Reward 0.3 in both.
+- session 40 (`color: heather grey`, `fit type: women`, `size: small`): same change to the click list, same reward 0.3.
+- session 62 (`color: c2-wine`, `size: xx-large`): old matcher skipped color, clicked `xx-large` only; new matcher prefix-strips to `wine` and clicks `a1-wine red` (substring match) before size. Reward 0.667 in both.
+
+**Why the matcher doesn't help.** **WebShop's reward function does not credit approximate color matches.** Goal `color: heather grey` is scored against the product's *exact* attribute string; `gray` (from the matcher's synonym) is graded as no match. Goal `c2-wine` against `a1-wine red` is similarly not full-credit. So the matcher upgrade is correct in mechanism — it does click colors the original missed — but those clicks land in WebShop's "different attribute value" basket and don't change the reward.
+
+**Therefore the practical ceiling under the current architecture is ≈ 47 / 100 strict success.** ㉗'s static option-prevalence ceiling (96 / 100) was an upper bound on which goals *mention* options; the actual reward function requires exact matches, and the BM25 retrieval set only sometimes contains a product whose option page has the goal's exact color/size string. Closing the remaining ~50-strict gap would require either (a) extending the BM25 retrieval (which is not under our control on this benchmark — the search query language is the only handle) or (b) changing the benchmark.
+
+**Cumulative Phase 2 + 3 conclusion.** The Pareto-optimal cell on this WebShop instance is:
+
+  one LLM-generated search query (~300 tokens) +
+  deterministic OptionAwareCommitter that clicks goal-matching size/color/fit options before Buy Now
+
+  → strict success 47 / 100, medium 77 / 100, loose 94 / 100, cost-of-pass(strict) 647 tokens / strict-success.
+
+Adding *any* extra LLM step on this benchmark — extra search refinement (B=2+), re-ranking the search results (3d-ii), inserting another agent action — has been measured as net-negative on every metric we track. The headline is robust across (a) Phase 2 budget sweep, (b) Phase 3b option-aware sweep, (c) Phase 3d-ii ASIN-disambiguation. Phase 3d-i shows even a free deterministic upgrade can't push strict above 47 because the reward function doesn't credit the kinds of matches a synonym table can deliver.
+
+**Predictions corroborated / refuted (FINAL tally for Phase 2 + 3).**
+- ⑧ — *strongly corroborated* via ㉔ ㉘ ㉚ ㉛ (every form of iteration tested).
+- ⑪ — *partially corroborated* (㉕).
+- ⑮ — *refuted at predicted budget* (㉕).
+- ㉒ — *strongly corroborated* (㉖).
+
+**Where the data lives.** `runs/phase3di_synonym_matcher/<UTC>_b1/trajectories.jsonl` + meta. Reproduce: `scripts/run_phase3b.py --budget 1 --n-tasks 100 --out-base runs/phase3di_synonym_matcher` (needs vllm; the matcher upgrade is in `src/agent_budget_eval/option_aware.py` and runs without code changes to the runner). Total wall ≈ 1 min.

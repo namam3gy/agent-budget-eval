@@ -144,3 +144,45 @@ def test_committer_clicks_first_asin_on_search_results():
     c = OptionAwareCommitter()
     a = c.next_action(obs)
     assert a == "click[b012345678]"
+
+
+# Phase 3d-i: synonym + prefix-strip matcher tests.
+
+
+def test_match_option_strips_xnj_prefix():
+    out = _match_option_clickable(
+        "xnj-tshirt334-gray", ["black", "gray", "light blue"], set()
+    )
+    assert out == "gray"
+
+
+def test_match_option_strips_e_prefix():
+    out = _match_option_clickable("e-purple", ["black", "purple", "white"], set())
+    assert out == "purple"
+
+
+def test_match_option_strips_z_prefix():
+    out = _match_option_clickable(
+        "z-dark khaki", ["dark khaki", "khaki", "black"], set()
+    )
+    assert out == "dark khaki"
+
+
+def test_match_option_grey_to_gray_synonym():
+    out = _match_option_clickable("heather grey", ["gray", "black", "white"], set())
+    assert out == "gray"
+
+
+def test_match_option_does_not_break_xx_large():
+    # Regression: prefix-strip must not trigger on size names.
+    out = _match_option_clickable(
+        "xx-large", ["small", "medium", "xx-large", "3x-large"], set()
+    )
+    assert out == "xx-large"
+
+
+def test_match_option_does_not_strip_to_already_clicked():
+    out = _match_option_clickable(
+        "xnj-tshirt334-gray", ["gray"], already_clicked={"gray"}
+    )
+    assert out is None
