@@ -53,9 +53,17 @@
 
 목표: WebShop 설치, 우리 action/observation 인터페이스로 wrap, 100 task에서 vanilla Qwen2.5-VL-7B 에이전트 1회 실행. step별 input/output token count과 task별 최종 reward 기록 가능 확인.
 
-- [ ] **0a. WebShop env 설치** — `pip install -e <princeton-nlp/WebShop>`. product index 로딩 확인.
-- [ ] **0b. Smoke test** — 모든 action type (search, click, buy)을 사용하는 5-task scripted-policy 실행.
-- [ ] **0c. Env wrapper** — `src/agent_budget_eval/env.py` — WebShop의 step API를 wrap, (text observation, image observation, action space, reward, done) 노출.
+**아키텍처 노트 (2026-04-25)**: WebShop의 2022년대 핀 (`torch==1.11.0`, `transformers==4.19.2`, `spacy==3.3.0` + Cython subdeps의 cp38 wheel drop)은 우리 Qwen2.5-VL 스택 (`torch>=2.6`, `transformers>=4.46`)과 같은 venv에 공존 불가. 따라서: WebShop은 자체 uv-managed Python 3.9.x venv (`/mnt/ddn/prod-runs/thyun.park/src/WebShop/.venv/`)에서 portable Adoptium Temurin JDK 11 (no sudo, no conda)와 함께 동작. 우리 프로젝트 venv는 thin HTTP bridge로 통신. 아래 Q5 참조.
+
+- [x] **0a. WebShop env 설치** — 2026-04-25 완료:
+  - [x] 0a-i. `princeton-nlp/WebShop`을 `/mnt/ddn/prod-runs/thyun.park/src/WebShop/`에 clone.
+  - [x] 0a-ii. Adoptium Temurin JDK 11 (portable tarball)을 `WebShop/jdk-11/`에 + `WebShop/` 내부에 `uv venv --python 3.9.25 .venv`.
+  - [x] 0a-iii. `agent_budget_eval/scripts/webshop_requirements.txt` 설치 (PyPI placeholder `env`/`train` 제거; `Werkzeug<3`, `pydantic>=1.10,<1.11`, `setuptools<81`, `pip`, `faiss-cpu==1.7.4` 추가; `spacy 3.3.0 → 3.4.4` 업그레이드 — Py3.9 typing 호환).
+  - [x] 0a-iv. upstream `setup.sh` 본문 수동 실행 (conda skip): small dataset 다운로드 (`items_shuffle_1000.json`, `items_ins_v2_1000.json`, `items_human_ins.json`), spaCy `en_core_web_sm` (`_lg`가 아님 — `goal.py`에서 `_sm`만 `spacy.load`), pyserini로 BM25 index 4종 (`indexes/`, `indexes_100/`, `indexes_1k/`, `indexes_100k/`).
+  - [x] 0a-v. FastAPI bridge `scripts/webshop_server.py` (WebShop venv에서 실행) — `/info`, `/reset`, `/step`, `/close`. Image endpoint은 0c로 미룸 (`WebAgentSiteEnv` Selenium 또는 product `image_url` 추출 필요).
+  - [x] 0a-vi. `requests` 기반 client `src/agent_budget_eval/env_client.py` — smoke로 `/reset`이 goal observation 반환, `/step('search[shoes]')`이 1k subset에서 39-result page 반환 확인.
+- [ ] **0b. Smoke test** — bridge를 통해 모든 action type (search, click, buy) 사용하는 5-task scripted-policy 실행.
+- [ ] **0c. Env wrapper** — `src/agent_budget_eval/env.py` — HTTP client을 budget-tracking layer와 호환되는 (text obs, image obs, action space, reward, done) 인터페이스로 wrap.
 - [ ] **0d. Vanilla agent** — `src/agent_budget_eval/agents/react.py` — 단순 ReAct-style Qwen2.5-VL-7B 에이전트. step별 in/out token count.
 - [ ] **0e. Baseline run** — `scripts/run_baseline_react.py` — 100-task 평가. step별 trace + 최종 reward 기록.
 
@@ -125,12 +133,14 @@
 - **Q2**: Open vs API model? → **Open (Qwen2.5-VL-7B)**, 2026-04-25 결정 — 완전한 통제, `vlm_budget_eval/` heritage와 일치.
 - **Q3**: Sufficiency oracle 비용 — 매 step trajectory fork는 O(n²). 허용 가능한 스코프? → 잠정 답: 긴 trajectory에서는 every-other-step 또는 every-third-step에서 cap.
 - **Q4**: Cost unit — token count, step count, 또는 wall-clock? → token count로 시작 (Wang et al. cost-of-pass와 일치), step count도 함께 보고.
+- **Q5**: WebShop 설치 경로 — 프로젝트와 venv 공유, 또는 분리? → **분리**, 2026-04-25 결정 — dep 충돌 회피 불가 (WebShop은 `torch==1.11.0` / `transformers==4.19.2` / Python 3.8.13 요구, 우리 스택은 Qwen2.5-VL 위해 `torch>=2.6` / `transformers>=4.46` 필요). WebShop은 자체 uv venv (Python 3.9.x — upstream은 3.8.13이지만 spacy 3.3.0의 transitive Cython deps가 2024년 이후 cp38 x86_64 wheel을 drop)에서 portable Adoptium JDK 11과 함께 실행. 프로젝트 venv는 thin HTTP bridge로 연결.
+- **Q6** (open): Image observation 전략 — (a) JSON 카탈로그에서 product `image_url`을 observation 시점에 fetch (lightweight, Amazon link stale 가능), (b) `html` mode + Selenium으로 실제 페이지 렌더 (heavy, Chrome 필요), (c) WebShop의 optional pre-extracted ResNet feature 파일 (raw image 없음, VLM input 깨짐). → 잠정: (a) 우선, link가 너무 죽었으면 (b)로 fallback. Phase 0c에서 결정.
 
 ---
 
 ## 6. 다음 단위 작업 (now-doing)
 
-→ **Phase 0a**: WebShop env 설치. upstream package (princeton-nlp/WebShop)이 이 호스트의 프로젝트 venv 안에서 깔끔히 설치되는지 확인. 실패 시 GitHub clone에서 수동 setup으로 fallback.
+→ **Phase 0b**: bridge를 통해 5-task scripted-policy 실행 — 모든 action type 사용 (`search[query]`, `click[asin]`, `click[<option>]`, `click[buy now]`). bridge가 full episode를 견디는지 확인하고, LLM 투입 전에 task당 평균 step 수와 reward 분포를 측정.
 
 ---
 
@@ -139,3 +149,5 @@
 | 날짜 | 변경 |
 |---|---|
 | 2026-04-25 | 초기 작성. 프로젝트 골격 (uv init), CLAUDE.md, project.md/_ko.md, roadmap.md/_ko.md, memory 규칙. Phase 0 미시작. |
+| 2026-04-25 | Phase 0a 시작. two-env + HTTP bridge 아키텍처 결정 (Q5). WebShop을 sibling dir에 clone; Adoptium Temurin JDK 11과 함께 Python 3.9.25 uv venv 셋업. Phase 0a를 sub-step i–vi로 확장. Image observation 전략을 open Q6로 추가. |
+| 2026-04-25 | Phase 0a 완료. upstream requirements.txt 외 7가지 dep 패치 해결 (Werkzeug<3, pydantic 1.10, setuptools<81, pip, faiss-cpu 1.7.4, spacy 3.4.4, en_core_web_sm vs lg) — `webshop_install_notes.md`에 캡처. Bridge `scripts/webshop_server.py` (FastAPI) + client `src/agent_budget_eval/env_client.py` (requests) round-trip 검증. 다음: Phase 0b. |

@@ -53,9 +53,17 @@ Each phase is an independent deliverable. Phase 0–1 require no training; Phase
 
 Goal: install WebShop, wrap it in our action/observation interface, run one vanilla Qwen2.5-VL-7B agent on 100 tasks. Confirm we can record per-step input/output token counts and per-task final reward.
 
-- [ ] **0a. Install WebShop env** — `pip install -e <princeton-nlp/WebShop>`. Verify product index loads.
-- [ ] **0b. Smoke test** — 5-task scripted-policy run that exercises every action type (search, click, buy).
-- [ ] **0c. Env wrapper** — `src/agent_budget_eval/env.py` — wraps WebShop's step API, exposes (text observation, image observation, action space, reward, done).
+**Architectural note (2026-04-25)**: WebShop's pinned 2022-era deps (`torch==1.11.0`, `transformers==4.19.2`, `spacy==3.3.0` w/ Cython subdeps that dropped cp38 wheels) cannot share a venv with our Qwen2.5-VL stack (`torch>=2.6`, `transformers>=4.46`). Therefore: WebShop runs in its own uv-managed Python 3.9.x venv at `/mnt/ddn/prod-runs/thyun.park/src/WebShop/.venv/` with a portable Adoptium Temurin JDK 11 (no sudo, no conda). Our project venv talks to it via a thin HTTP bridge server. See open question Q5 below.
+
+- [x] **0a. Install WebShop env** — done 2026-04-25:
+  - [x] 0a-i. Cloned `princeton-nlp/WebShop` to `/mnt/ddn/prod-runs/thyun.park/src/WebShop/`.
+  - [x] 0a-ii. Adoptium Temurin JDK 11 (portable tarball) at `WebShop/jdk-11/` + `uv venv --python 3.9.25 .venv` inside `WebShop/`.
+  - [x] 0a-iii. Installed `agent_budget_eval/scripts/webshop_requirements.txt` (drops PyPI placeholders `env`/`train`; pins `Werkzeug<3`, `pydantic>=1.10,<1.11`, `setuptools<81`, `pip`, `faiss-cpu==1.7.4`; bumps `spacy 3.3.0 → 3.4.4` for Py3.9 typing compat).
+  - [x] 0a-iv. Manually ran upstream `setup.sh` body (skipped conda): downloaded small dataset (`items_shuffle_1000.json`, `items_ins_v2_1000.json`, `items_human_ins.json`), spaCy `en_core_web_sm` (NOT `_lg` — only `_sm` is `spacy.load`-ed in `goal.py`), BM25 indexes via pyserini (all 4: `indexes/`, `indexes_100/`, `indexes_1k/`, `indexes_100k/`).
+  - [x] 0a-v. FastAPI bridge `scripts/webshop_server.py` (runs in WebShop venv) — `/info`, `/reset`, `/step`, `/close`. Image endpoint deferred to 0c (need `WebAgentSiteEnv` Selenium or product `image_url` extraction).
+  - [x] 0a-vi. `requests`-based client `src/agent_budget_eval/env_client.py` — smoke confirms `/reset` returns goal observation, `/step('search[shoes]')` returns 39-result page in the 1k subset.
+- [ ] **0b. Smoke test** — 5-task scripted-policy run that exercises every action type (search, click, buy) through the bridge.
+- [ ] **0c. Env wrapper** — `src/agent_budget_eval/env.py` — wraps the HTTP client into our (text obs, image obs, action space, reward, done) interface compatible with the budget-tracking layer.
 - [ ] **0d. Vanilla agent** — `src/agent_budget_eval/agents/react.py` — simple ReAct-style Qwen2.5-VL-7B agent. Counts in/out tokens per step.
 - [ ] **0e. Baseline run** — `scripts/run_baseline_react.py` — 100-task evaluation. Record per-step trace + final reward.
 
@@ -125,12 +133,14 @@ Goal: improve cost-of-pass via a stopping classifier or a novelty-aware policy. 
 - **Q2**: Open vs API model? → **Open (Qwen2.5-VL-7B)**, decided 2026-04-25 — full control, matches `vlm_budget_eval/` heritage.
 - **Q3**: Sufficiency oracle cost — forking trajectories at every step is O(n²). Acceptable scope? → tentative answer: cap at every-other-step or every-third-step on long trajectories.
 - **Q4**: Cost unit — token count, step count, or wall-clock? → start with token count (matches Wang et al. cost-of-pass), report step count alongside.
+- **Q5**: WebShop install path — share venv with project, or separate? → **separate**, decided 2026-04-25 — dep conflict is unavoidable (WebShop wants `torch==1.11.0` / `transformers==4.19.2` / Python 3.8.13, our stack needs `torch>=2.6` / `transformers>=4.46` for Qwen2.5-VL). WebShop runs in its own uv venv (Python 3.9.x — upstream said 3.8.13 but spaCy 3.3.0's transitive Cython deps dropped cp38 x86_64 wheels post-2024) with portable Adoptium JDK 11. Project venv connects via thin HTTP bridge.
+- **Q6** (open): Image observation strategy — (a) fetch product `image_url` from the JSON catalog at observation time (lightweight, may have stale Amazon links), (b) `html` mode + Selenium to render real pages (heavy, requires Chrome), or (c) WebShop's optional pre-extracted ResNet feature files (no raw image, breaks VLM input). → tentative: (a) first, fall back to (b) if links are too dead. Decide during Phase 0c.
 
 ---
 
 ## 6. Next unit of work (now-doing)
 
-→ **Phase 0a**: WebShop env install. Verify the upstream package (princeton-nlp/WebShop) installs cleanly inside the project venv on this host. If it fails, fall back to a manual setup from the GitHub clone.
+→ **Phase 0b**: 5-task scripted-policy run through the bridge — exercise every action type (`search[query]`, `click[asin]`, `click[<option>]`, `click[buy now]`). Confirms the bridge survives a full episode and lets us measure typical per-task step count + the reward distribution before any LLM is in the loop.
 
 ---
 
@@ -139,3 +149,5 @@ Goal: improve cost-of-pass via a stopping classifier or a novelty-aware policy. 
 | Date | Change |
 |---|---|
 | 2026-04-25 | Initial draft. Project skeleton (uv init), CLAUDE.md, project.md/_ko.md, roadmap.md/_ko.md, memory rules. Phase 0 not yet started. |
+| 2026-04-25 | Phase 0a started. Decided two-env + HTTP bridge architecture (Q5). Cloned WebShop to sibling dir; set up Python 3.9.25 uv venv with Adoptium Temurin JDK 11. Phase 0a expanded into sub-steps i–vi. Image observation strategy added as open Q6. |
+| 2026-04-25 | Phase 0a complete. Resolved 7 dep-pin patches beyond upstream requirements.txt (Werkzeug<3, pydantic 1.10, setuptools<81, pip, faiss-cpu 1.7.4, spacy 3.4.4, en_core_web_sm vs lg) — captured in `webshop_install_notes.md`. Bridge `scripts/webshop_server.py` (FastAPI) + client `src/agent_budget_eval/env_client.py` (requests) round-trip verified. Next: Phase 0b. |

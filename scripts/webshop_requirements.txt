@@ -1,0 +1,50 @@
+# Modified WebShop requirements for installing into a uv-managed Python 3.9.x venv.
+# Source: princeton-nlp/WebShop@HEAD requirements.txt (commit at clone time).
+# Changes from upstream:
+#   - Removed `env==0.1.0` (PyPI placeholder; WebShop's `from env import WebEnv` is a
+#     local import from baseline_models/env.py, not this package).
+#   - Removed `train==0.0.5` (PyPI placeholder; not imported anywhere in WebShop).
+# Python version note: upstream pins Python 3.8.13, but newer spaCy 3.3.0 deps
+# (preshed 3.0.12, murmurhash 1.0.15, etc.) dropped cp38 x86_64 manylinux wheels
+# circa 2024. We use Python 3.9.x where wheels are still maintained. WebShop's env
+# code is plain Python 3.7-style and runs unchanged on 3.9.
+beautifulsoup4==4.11.1
+cleantext==1.1.4
+Flask==2.1.2
+# Flask 2.1.2 only declares `Werkzeug >=2.0`, but werkzeug 3.x removed
+# `url_quote` from `werkzeug.urls` and breaks Flask's import.
+Werkzeug<3
+gdown
+gradio
+gym==0.24.0
+numpy==1.22.4
+pandas==1.4.2
+pyserini==0.17.0
+pytest
+PyYAML==6.0
+rank_bm25==0.2.2
+requests==2.27.1
+requests_mock
+rich==12.4.4
+scikit_learn==1.1.1
+selenium==4.2.0
+# spacy 3.3.0 (upstream pin) requires pydantic <1.9.0; pydantic 1.8.2 is the only
+# allowed version, but 1.8.2 hits a `issubclass()` typing.py crash on Python 3.9.
+# spacy 3.4.4 widens the constraint to pydantic <1.11, picking up the typing
+# fixes in pydantic 1.10.x. The 3.3 → 3.4 bump is API-compatible for WebShop.
+spacy==3.4.4
+# Force pydantic to 1.10.x; uv would otherwise leave 1.8.2 since it satisfies
+# spacy 3.4.4's `>=1.7.4,<1.11.0`. 1.10.x has the Python 3.9 typing fixes.
+pydantic>=1.10,<1.11
+# spacy CLI imports `pkg_resources` which was removed from setuptools 81+.
+"setuptools<81"
+# uv venvs don't include pip; spacy `download` shells out to `python -m pip install`.
+pip
+thefuzz==0.19.0
+torch==1.11.0
+tqdm==4.64.0
+transformers==4.19.2
+# faiss-cpu was originally `conda install -c pytorch faiss-cpu` in setup.sh.
+# 1.7.4 is the last release with no transitive numpy>=1.25 constraint; later
+# versions force numpy>=1.25 and break torch 1.11.0's NumPy ABI.
+faiss-cpu==1.7.4
