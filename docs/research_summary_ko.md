@@ -187,6 +187,10 @@ Phase 3 의 질문.
 
 *그림 7: strict threshold 의 Pareto curve. 다시 한 번 B=1 이 왼쪽-아래 구석 (cheap + accurate) 에 위치, 더 큰 B 는 우상단 (more expensive, no accuracy gain) 으로 이동.*
 
+![Phase 3b B=2 action stratification](figures/phase3b_b2_action_stratified.png)
+
+*그림 7.5 (㉜ 핵심): B=2 의 step-1 LLM action 을 두 종류로 split. **왼쪽 막대 (re-search) 는 87 % 손해, p≈0.007** — 명백한 net-negative. 오른쪽 막대 (click ASIN) 는 even (NS). 오른쪽 panel: re-search 의 66 % 가 원본 query 보다 짧음 — LLM 이 정보를 떨어뜨리는 mechanism 시각화.*
+
 여기서의 깨달음: *"iteration is noise" 는 너무 약한 표현. iteration 은
 **구체적으로 re-search 가 정보를 떨어뜨리는 메커니즘으로** harms.*
 

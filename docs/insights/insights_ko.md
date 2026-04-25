@@ -137,8 +137,12 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 `hard_truncation` 의 self-commit 은 정확히 9 에 saturate — 모델이 3-action 안에 commit 할 수 있는 작은 task subset. `budget_prompt` 의 self-commit 은 B 에 따라 증가 (B=16 에서 peak 27 / 100), 에이전트가 urgency 신호에 반응함을 확인. 그러나 그 self-commit 들은 fallback 의 평균 reward (0.51–0.55) 보다 *낮은* 평균 reward (0.43–0.45) 에 도달하므로, 동작이 바뀜에도 불구하고 budget prompt 는 cost-of-pass 를 약간 hurt.
 
 **Plots:**
-- [`phase2_pareto.png`](../figures/phase2_pareto.png) — 두 조건 모두 B 가 커지면 일률적으로 오른쪽으로 이동.
-- [`phase2_cohort_reward_vs_budget.png`](../figures/phase2_cohort_reward_vs_budget.png) — ⑪ confirmation.
+
+![Phase 2 fallback rate vs budget](../figures/phase2_fallback_vs_budget.png)
+*B 별 self-commit vs fallback 분포. `hard_truncation` self-commit 은 9 에 saturate; `budget_prompt` self-commit 은 B 에 비례 증가 (B=16 에서 peak 27/100), prompt 가 실제로 behavior 를 바꿈을 확인.*
+
+![Phase 2 cohort reward vs budget](../figures/phase2_cohort_reward_vs_budget.png)
+*Cohort split (zi-known vs zi-unknown) × budget. Heritage ⑪ 가 prompt level 에서 confirmed: budget prompt 가 easy cohort 를 hurt, hard cohort 를 약간 help.*
 
 **해석.** 이 testbed 에서 dominant 한 이야기는 "budget hurts": 결정론적 stopping 이 이미 손에 있을 때, 에이전트에게 허락한 모든 추가 LLM step 은 거의 단조적으로 낭비된 토큰이 되고 정확도 향상은 미미. **가장 cheap-yet-correct 한 cell 은 가장 simple: B=1 + fallback.**
 
@@ -393,6 +397,9 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 - session 4: `machine wash men's tuxedo shirts heather blue large under $40` → `machine wash men's tuxedo shirts` (Δ −29 자; reward 1.00 → 0.30; color, size, price 잃음).
 - session 7: `wash cold, women's suiting & blazers, button closure, polyester spandex, long sleeve, z-da…` → `women's suiting & blazers` (Δ −101 자; reward 1.00 → 0.04; catastrophic loss).
 - session 31: `machine wash men's tuxedo shirts polyester heathers heathers cotton …` → `machine wash men's tuxedo shirts` (heathers/fit terms 잃음; reward 1.00 → 0.30).
+
+![Phase 3b B=2 action stratification](../figures/phase3b_b2_action_stratified.png)
+*왼쪽: 100 paired session 을 step-1 LLM action kind 로 split. **Re-search (왼쪽 막대): 13/15 worsen, 2/15 better — sign-test p≈0.007**. Click ASIN (오른쪽 막대): 19/65 better, 24/65 worse — symmetric, p≈0.54. 오른쪽: 35 re-search 중 23 개가 step-0 query 보다 *짧은* query 생성 (LLM 이 attribute spec token 을 떨어뜨림).*
 
 원본 goal text 가 information-dense (WebShop 가 모든 attribute spec 으로 자동 생성), 그래서 LLM 이 이 benchmark 에서 하는 어떤 "refinement" 든 goal 의 strict subset — 원본 goal 이 이미 encode 안 한 정보를 inject 못 함. LLM 은 외부 지식 없음; rewrite 는 순전히 token-level pruning. BM25 가 짧은 query 를 받으면 product title 과 overlap-match 할 attribute term 이 적어짐 → noisier first result.
 

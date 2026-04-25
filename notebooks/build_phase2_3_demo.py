@@ -277,6 +277,23 @@ print(f'  net strict delta:    {gained_strict - lost_strict:+d}')
         "Image.open(FIGS / 'phase3b_strict_vs_budget.png')\n",
     ),
     (
+        "code",
+        "Image.open(FIGS / 'phase3b_pareto_strict.png')\n",
+    ),
+    (
+        "markdown",
+        """### ㉜ mechanism — re-search drops information
+
+Stratifying the 100 paired sessions by step-1 LLM action kind: re-search
+loses 13/15 = 87 % of decided pairings (sign-test p≈0.007), while click-ASIN
+is even (NS). 66 % of re-searches produce a *shorter* query than the original.
+""",
+    ),
+    (
+        "code",
+        "Image.open(FIGS / 'phase3b_b2_action_stratified.png')\n",
+    ),
+    (
         "markdown",
         """## ㉛ — Synonym + prefix-strip matcher: no reward change (null result)
 

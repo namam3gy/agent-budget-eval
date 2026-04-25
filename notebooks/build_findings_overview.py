@@ -307,6 +307,10 @@ fallback dominates every iterative variant tested.
     ),
     (
         "code",
+        "Image.open(FIGS / 'phase3b_b2_action_stratified.png')\n",
+    ),
+    (
+        "code",
         """text = (RUNS / 'phase3b_b2_action_breakdown.txt').read_text()
 print(text)
 """,
