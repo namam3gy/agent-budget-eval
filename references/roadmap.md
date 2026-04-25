@@ -2,7 +2,7 @@
 
 > Living progress-tracking document. **The paper-scope plan lives in [`project.md`](./project.md)** (near-immutable reference); this document tracks how far we've come relative to that plan + next unit of work + insight-mining actions. Updated whenever there is a meaningful change.
 
-Last updated: 2026-04-25 (project initialized; Phase 0 not yet started)
+Last updated: 2026-04-25 (Phase 2 sweep + image-blind complete; ㉔ ㉕ ㉖ landed)
 
 ---
 
@@ -23,11 +23,12 @@ Project initialized after pivoting from `vlm_budget_eval/` (single-image MCQ, 18
 | `references/roadmap_ko.md` | ✅ | Korean twin |
 | `CLAUDE.md` | ✅ | Project-specific rules + heritage from `vlm_budget_eval/` |
 | Memory rules | ⚠️ | TBD this session |
-| WebShop env install | ❌ | Phase 0 |
-| Vanilla baseline | ❌ | Phase 0 |
-| Sufficiency-point oracle | ❌ | Phase 1 |
-| Budget-conditional policy | ❌ | Phase 2 |
-| Pareto curve on WebShop | ❌ | Phase 2 |
+| WebShop env install | ✅ | Phase 0 |
+| Vanilla baseline | ✅ | Phase 0e |
+| Sufficiency-point oracle | ✅ | Phase 1 (㉓) |
+| Budget-conditional policy | ✅ | Phase 2 (㉔, ㉕) |
+| Pareto curve on WebShop | ✅ | Phase 2 (㉔) |
+| Image-blind ablation | ✅ | Phase 2d (㉖) |
 | GAIA cross-domain | ❌ | Phase 4 |
 
 ---
@@ -85,12 +86,14 @@ Goal: define and measure `wasted_iteration_rate` and `cost-of-pass` on the Phase
 
 Goal: produce the headline Pareto curve. Show whether prompt-only budget conditioning moves cost-of-pass.
 
-- [ ] **2a. Budget-prompt agent** — `src/agent_budget_eval/agents/budget_react.py` — same as ReAct but the system prompt carries `Remaining budget: N`. Sweep N ∈ {1, 2, 4, 8, 16, 32} steps.
-- [ ] **2b. Hard-truncation baseline** — for comparison; just cap step count.
-- [ ] **2c. Pareto plot** — `docs/figures/phase2_pareto.png` — cost vs reward curve.
-- [ ] **2d. Test predictions ⑮ and ㉒** — does the budget sweep show a regime change? Does an image-degradation ablation move abstention?
+- [x] **2a. Budget-prompt agent** — `src/agent_budget_eval/agents/budget_conditioned.py` (action-only, `STEP BUDGET` system prompt + per-turn `[Remaining steps: K of N]` user header). Sweep N ∈ {1, 2, 4, 8, 16, 32}.
+- [x] **2b. Hard-truncation baseline** — same `VanillaAgent` with `max_steps=B`. Both conditions wrap the same forced-commit fallback (`commit_on_exhaust=True`) so low-B cells aren't structurally 0-success.
+- [x] **2c. Pareto plot** — `docs/figures/phase2_pareto.png`, `phase2_tokens_vs_budget.png`, etc. Cost-of-pass scales near-exponentially with B; B=1 is Pareto-optimal at ~300–400 tokens / loose-success.
+- [x] **2d. Test predictions ⑮ and ㉒** — ⑮ refuted (no regime change in cost-of-pass); ㉒ strongly corroborated (image-blind ablation: 95/100 same reward, mean delta +0.009, half the tokens).
 
-**Exit criterion**: Pareto curve figure. INSIGHTS entries 4–6.
+**Exit criterion**: Pareto curve figure. INSIGHTS entries ㉔ ㉕ ㉖. ✅ All landed 2026-04-25.
+
+**Headline**: forced-commit fallback alone collapses cost-of-pass by ~1000× (323 k → 323 tokens at B=1 hard_truncation); budget hurts uniformly across B; the LLM's value-add is the search-query generation, not iterative decision-making. See ㉔ for the full table.
 
 ### Phase 3 — Policy improvement (target: 1 week)
 
@@ -140,7 +143,13 @@ Goal: improve cost-of-pass via a stopping classifier or a novelty-aware policy. 
 
 ## 6. Next unit of work (now-doing)
 
-→ **Phase 2 (kickoff)**: budget-conditional policy + Pareto. Now that ㉓ has firmly established the *theoretical floor* of cost-of-pass at ~9 k tokens/loose-success (a 34 × improvement over the vanilla 323 k baseline), Phase 2 measures how close prompt-only budget conditioning can get to that floor. First slice: `src/agent_budget_eval/agents/budget_react.py` (same as `vanilla.py` but the system prompt carries `Remaining steps: N`), sweep N ∈ {1, 2, 4, 8, 16, 32}, plot the Pareto curve in `docs/figures/phase2_pareto.png`. Hard-truncation baseline (cap step count at N regardless of agent's behavior) is the comparison point.
+→ **Phase 3 (kickoff)**: bottleneck diagnosis says **stopping is no longer the bottleneck** — Phase 2 ㉔/㉕ showed that B=1 + a deterministic fallback already takes cost-of-pass to ~323 tokens / loose-success at 94 % success rate, *below* the Phase 1 floor estimate by 30 ×. The remaining headroom is on the *strict* threshold (perfect-attribute match), where success rate is still 0–3 % across all conditions. So Phase 3 should target option-selection / attribute-matching, not stopping:
+
+- [ ] **3a. Strict-threshold diagnosis** — why does the agent never reach reward = 1.0? Is it the fallback's "skip options" policy, or the LLM choosing the wrong product?
+- [ ] **3b. Option-aware policy variant** — at the product page, decide whether to pick options or click buy_now directly, based on the goal description's option specifications.
+- [ ] **3c. Cross-VLM check** — does this generalise to LLaVA-OneVision-7B, Gemma-3-12b-it? See I9 in §4.
+
+Phase 3 may be smaller than originally planned (no SFT/DPO needed unless the rule-based option-aware policy fails).
 
 ---
 
@@ -156,3 +165,4 @@ Goal: improve cost-of-pass via a stopping classifier or a novelty-aware policy. 
 | 2026-04-25 | Phase 0d done: vllm 0.19.1 + Qwen2.5-VL-7B-Instruct on GPU 1 port 8001 (8000 is evo_agents'). Vanilla action-only agent (`src/agent_budget_eval/agents/vanilla.py`) + `scripts/run_vanilla_smoke.py`. 12 pure tests + 2-task end-to-end smoke pass; 0/2 reach `done` because the model loops on option-click after picking the right product (heritage ⑧, preserved as baseline data). ~12k prompt / 130 completion tokens per episode. Next: Phase 0e (100-task baseline). |
 | 2026-04-25 | Phase 0 complete. 0e baseline: 100 tasks in 7.4 min via the live vllm + bridge stack. Done rate 8 %, cost-of-pass 295 k tokens (loose) / 591 k (medium) / 1181 k (strict, perfect-match). 92 % of failures are option-click loops. vllm tuning during 0e: `--mm-processor-cache-gb 0` (works around vllm 0.19.1 mm-cache `AssertionError`) + `--mm-processor-kwargs '{"max_pixels": 200704}'` to keep image tokens inside 32 K context. Phase 1 sufficiency-oracle design landed at `docs/experiments/phase1_sufficiency_oracle_design{,_ko}.md`. Next: implement the oracle and produce the wasted-iteration-rate distribution. |
 | 2026-04-25 | Phase 1 done (full, n=100). Pilot (n=10) corroborated heritage ⑧ in dramatic form; full run firmed up: **70 / 100 zi-known**, mean wasted_iteration_rate **0.971** at the loose threshold; oracle gets 22 × the reward at ~3 orders of magnitude lower step cost on the zi-known cohort. Cost-of-pass theoretical floor ≈ 9 k tokens / loose-success (34 × the vanilla baseline). Re-ran 0e baseline with deterministic sessions so the oracle can replay; refreshed `docs/figures/phase0e_*.png`. New `docs/figures/phase1_*.png` (3) are the headline Section 3 plots. Pre-executed notebook updated. Finding ㉓ in `docs/insights/insights{,_ko}.md` is now firm. Next: Phase 2 budget conditioning. |
+| 2026-04-25 | Phase 2 sweep + image-blind complete (12 sweep cells × n=100 + 1 ablation × n=100). New scripts: `run_phase2_sweep.py`, `run_phase2_all.sh` (vllm-resilient), `run_phase2_recovery.sh` (re-runs failed cells), `run_phase2_finalize.sh` (image-blind + analyses + cleanup), `analyze_phase2.py`, `analyze_phase2_cohorts.py`, `analyze_image_blind.py`, `phase2_consolidate.py`, `quick_summary.py`. Both conditions wrap a forced-commit fallback (`commit_on_exhaust=True`) so low-B cells aren't structurally 0-success. Mid-sweep, the shared vllm was killed by a neighbour's launch and recovery driver picked up B=2 ht through B=32 ht with VLLM_GPU_UTIL=0.35. `docs/figures/phase2_*.png` (9) are the Section 4–5 headline plots. Findings ㉔, ㉕, ㉖ in `docs/insights/insights{,_ko}.md`. Heritage tally: ⑧ corroborated, ⑪ partially corroborated (cohort × prompt level), ⑮ refuted on this testbed, ㉒ strongly corroborated. **Headline: B=1 + fallback hits cost-of-pass = 323 tokens / loose-success — 1000 × below Phase 0e baseline; budget *hurts* near-monotonically across B.** Next: Phase 3 retargeted at strict-threshold attribute matching (stopping is no longer the bottleneck). |

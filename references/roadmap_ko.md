@@ -2,7 +2,7 @@
 
 > 살아 있는 진행 추적 문서. **paper-scope 계획은 [`project_ko.md`](./project_ko.md)** (변경 금지에 가까운 reference), 이 문서는 그 계획 대비 현재 어디까지 왔는지 + 다음 단위 작업 + 인사이트 발굴 액션을 정리한다. 의미 있는 변화가 있을 때마다 업데이트.
 
-마지막 업데이트: 2026-04-25 (프로젝트 초기화; Phase 0 미시작)
+마지막 업데이트: 2026-04-25 (Phase 2 sweep + image-blind 완료; ㉔ ㉕ ㉖ landed)
 
 ---
 
@@ -23,11 +23,12 @@
 | `references/roadmap_ko.md` | ✅ | Korean twin |
 | `CLAUDE.md` | ✅ | 프로젝트-specific 규칙 + `vlm_budget_eval/` heritage |
 | Memory 규칙 | ⚠️ | 이 세션에 셋업 예정 |
-| WebShop env 설치 | ❌ | Phase 0 |
-| Vanilla baseline | ❌ | Phase 0 |
-| Sufficiency-point oracle | ❌ | Phase 1 |
-| Budget-conditional policy | ❌ | Phase 2 |
-| WebShop Pareto 곡선 | ❌ | Phase 2 |
+| WebShop env 설치 | ✅ | Phase 0 |
+| Vanilla baseline | ✅ | Phase 0e |
+| Sufficiency-point oracle | ✅ | Phase 1 (㉓) |
+| Budget-conditional policy | ✅ | Phase 2 (㉔, ㉕) |
+| WebShop Pareto 곡선 | ✅ | Phase 2 (㉔) |
+| Image-blind ablation | ✅ | Phase 2d (㉖) |
 | GAIA cross-domain | ❌ | Phase 4 |
 
 ---
@@ -85,12 +86,14 @@
 
 목표: 헤드라인 Pareto 곡선 생성. prompt-only budget conditioning이 cost-of-pass를 움직이는지 확인.
 
-- [ ] **2a. Budget-prompt 에이전트** — `src/agent_budget_eval/agents/budget_react.py` — ReAct와 동일하지만 시스템 프롬프트에 `Remaining budget: N` 포함. N ∈ {1, 2, 4, 8, 16, 32} step sweep.
-- [ ] **2b. Hard-truncation baseline** — 비교용; 단순 step count cap.
-- [ ] **2c. Pareto plot** — `docs/figures/phase2_pareto.png` — cost vs reward 곡선.
-- [ ] **2d. ⑮와 ㉒ 예측 테스트** — budget sweep에서 regime 변화? image degradation ablation이 abstention을 움직이는가?
+- [x] **2a. Budget-prompt 에이전트** — `src/agent_budget_eval/agents/budget_conditioned.py` (action-only, `STEP BUDGET` 시스템 프롬프트 + 매 턴 `[Remaining steps: K of N]` 사용자 헤더). N ∈ {1, 2, 4, 8, 16, 32} sweep.
+- [x] **2b. Hard-truncation baseline** — 같은 `VanillaAgent`에 `max_steps=B`. 두 조건 모두 같은 강제 커밋 fallback (`commit_on_exhaust=True`)을 wrap — 낮은 B 셀이 구조적으로 0-성공이 되지 않게.
+- [x] **2c. Pareto plot** — `docs/figures/phase2_pareto.png`, `phase2_tokens_vs_budget.png` 등. cost-of-pass 가 B 에 따라 거의 지수적으로 증가; B=1 이 ~300–400 토큰 / loose-success로 Pareto-optimal.
+- [x] **2d. ⑮와 ㉒ 예측 테스트** — ⑮ refuted (cost-of-pass에 regime change 없음); ㉒ 강하게 corroborated (image-blind ablation: 95/100 same reward, mean delta +0.009, half the tokens).
 
-**Exit criterion**: Pareto 곡선 figure. INSIGHTS entry 4–6.
+**Exit criterion**: Pareto 곡선 figure. INSIGHTS entry ㉔ ㉕ ㉖. ✅ 2026-04-25 모두 landing.
+
+**Headline**: 강제 커밋 fallback 만으로 cost-of-pass가 ~1000× 떨어짐 (323 k → 323 토큰 at B=1 hard_truncation); 예산은 B 전체에서 일률적으로 hurt; LLM 의 가치 기여는 search-query 생성, iterative decision-making 이 아님. 전체 표는 ㉔ 참조.
 
 ### Phase 3 — Policy 개선 (목표: 1주)
 
@@ -140,7 +143,13 @@
 
 ## 6. 다음 단위 작업 (now-doing)
 
-→ **Phase 2 (kickoff)**: budget-conditional policy + Pareto. ㉓이 cost-of-pass의 *이론적 floor*를 ~9 k 토큰/loose-success로 단단히 했으므로 (vanilla 323 k 대비 34 × 개선), Phase 2는 prompt-only budget conditioning이 그 floor에 얼마나 가까이 갈 수 있는지 측정. 첫 slice: `src/agent_budget_eval/agents/budget_react.py` (`vanilla.py`와 동일하되 시스템 프롬프트에 `Remaining steps: N`), N ∈ {1, 2, 4, 8, 16, 32} sweep, `docs/figures/phase2_pareto.png`에 Pareto 곡선. Hard-truncation baseline (agent 행동 무관하게 N 스텝에서 자르기)이 비교점.
+→ **Phase 3 (kickoff)**: bottleneck 진단 결과 — Phase 2 ㉔/㉕ 이 보여주듯 **stopping 은 더 이상 bottleneck 이 아님**. B=1 + 결정론적 fallback 만으로 cost-of-pass 가 ~323 토큰 / loose-success, 94 % 성공률 — Phase 1 floor 추정치보다 30 × 더 싼 cell. 남은 headroom 은 *strict* 임계 (perfect-attribute match) — 모든 조건에서 0–3 % 에 머물러 있음. 따라서 Phase 3 는 stopping 이 아닌 option-selection / attribute-matching 을 타겟:
+
+- [ ] **3a. Strict-threshold 진단** — 에이전트가 reward = 1.0 에 절대 도달 못하는 이유는? fallback 의 "skip options" 정책 탓인가, LLM 이 잘못된 product 를 고르기 때문인가?
+- [ ] **3b. Option-aware policy variant** — product page 에서 옵션을 picking 할지 buy_now 를 바로 누를지를 goal description 의 옵션 명세에 따라 결정.
+- [ ] **3c. Cross-VLM check** — LLaVA-OneVision-7B, Gemma-3-12b-it 에서도 같은 패턴? §4 의 I9 참조.
+
+규칙 기반 option-aware policy 가 잘 안되면 SFT/DPO 로 넘어감. 그 전에는 Phase 3 가 원래 계획보다 작아질 가능성.
 
 ---
 
@@ -156,3 +165,4 @@
 | 2026-04-25 | Phase 0d 완료: vllm 0.19.1 + Qwen2.5-VL-7B-Instruct on GPU 1 port 8001 (8000은 evo_agents 사용). Vanilla action-only agent (`src/agent_budget_eval/agents/vanilla.py`) + `scripts/run_vanilla_smoke.py`. pure test 12개 + 2-task end-to-end smoke 통과; 0/2가 `done` 도달 — 올바른 상품 고른 후 옵션-click 루프 (heritage ⑧, baseline 데이터로 보존). ~12k prompt / 130 completion 토큰 / episode. 다음: Phase 0e (100-task baseline). |
 | 2026-04-25 | Phase 0 완료. 0e baseline: live vllm + bridge stack에서 7.4분에 100 task. Done rate 8 %, cost-of-pass 295 k 토큰 (loose) / 591 k (medium) / 1181 k (strict, perfect-match). 실패의 92 %는 option-click 루프. 0e 중 vllm tuning: `--mm-processor-cache-gb 0` (vllm 0.19.1 mm-cache `AssertionError` 우회) + `--mm-processor-kwargs '{"max_pixels": 200704}'`으로 이미지 토큰을 32 K context 안으로. Phase 1 sufficiency-oracle 설계는 `docs/experiments/phase1_sufficiency_oracle_design{,_ko}.md`에 landing. 다음: oracle 구현 + wasted-iteration-rate 분포 생성. |
 | 2026-04-25 | Phase 1 완료 (full, n=100). Pilot (n=10)에서 heritage ⑧ dramatic하게 corroborate; full run으로 firm: **70 / 100 zi-known**, loose threshold에서 mean wasted_iteration_rate **0.971**; zi-known cohort에서 oracle은 22배 reward를 ~3 자릿수 낮은 step cost로 획득. Cost-of-pass 이론적 floor ≈ 9 k 토큰 / loose-success (vanilla baseline 대비 34배). Oracle replay 위해 deterministic session으로 0e baseline 재실행; `docs/figures/phase0e_*.png` 갱신. 새 `docs/figures/phase1_*.png` (3개)이 헤드라인 Section 3 plot. Pre-executed notebook 업데이트. Finding ㉓ (`docs/insights/insights{,_ko}.md`)이 firm. 다음: Phase 2 budget conditioning. |
+| 2026-04-25 | Phase 2 sweep + image-blind 완료 (12 sweep cell × n=100 + 1 ablation × n=100). 새 스크립트: `run_phase2_sweep.py`, `run_phase2_all.sh` (vllm-resilient), `run_phase2_recovery.sh` (실패한 cell 재실행), `run_phase2_finalize.sh` (image-blind + analyses + cleanup), `analyze_phase2.py`, `analyze_phase2_cohorts.py`, `analyze_image_blind.py`, `phase2_consolidate.py`, `quick_summary.py`. 두 조건 모두 강제 커밋 fallback (`commit_on_exhaust=True`)을 wrap — 낮은 B cell 이 구조적으로 0-성공 되지 않게. sweep 도중 공유 vllm 이 이웃 스크립트의 시작에 의해 죽었고 recovery driver 가 B=2 ht 부터 B=32 ht 까지 VLLM_GPU_UTIL=0.35 로 이어받음. `docs/figures/phase2_*.png` (9 개)이 Section 4–5 헤드라인 plot. Findings ㉔, ㉕, ㉖ in `docs/insights/insights{,_ko}.md`. Heritage tally: ⑧ corroborated, ⑪ partially corroborated (cohort × prompt level), ⑮ refuted on this testbed, ㉒ strongly corroborated. **Headline: B=1 + fallback 이 cost-of-pass = 323 토큰 / loose-success 도달 — Phase 0e baseline 의 1000 ×↓; 예산은 B 전반에서 거의 단조적으로 *hurt* 한다.** 다음: stopping 이 더 이상 bottleneck 이 아니므로 Phase 3 를 strict-threshold attribute matching 으로 retarget. |
