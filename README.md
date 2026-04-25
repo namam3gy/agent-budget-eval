@@ -14,7 +14,8 @@ Cost-aware sequential decision-making for VLM agents on web/GUI tasks.
 자세한 paper plan: [`references/project_ko.md`](./references/project_ko.md) / [`project.md`](./references/project.md).
 진행 추적: [`references/roadmap_ko.md`](./references/roadmap_ko.md) / [`roadmap.md`](./references/roadmap.md).
 발견: [`docs/insights/insights_ko.md`](./docs/insights/insights_ko.md) / [`insights.md`](./docs/insights/insights.md).
-종합 노트북 (모든 ㉓–㉜ 한눈에): [`notebooks/findings_overview.ipynb`](./notebooks/findings_overview.ipynb).
+**처음 보는 분께 (한글)**: [`docs/research_summary_ko.md`](./docs/research_summary_ko.md) — 무슨 연구이고 왜 했고 무엇을 발견했는지.
+종합 노트북 (모든 ㉓–㉞ 한눈에): [`notebooks/findings_overview.ipynb`](./notebooks/findings_overview.ipynb).
 재현 노트북 (Phase 2 + 3 상세): [`notebooks/phase2_3_demo.ipynb`](./notebooks/phase2_3_demo.ipynb).
 
 ## Headline findings (㉓–㉞)
