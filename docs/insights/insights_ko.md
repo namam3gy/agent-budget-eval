@@ -2,7 +2,7 @@
 
 > WebShop (및 후속 도메인)에서 budget-conditioned VLM 에이전트를 돌려 얻은 발견. 각 발견에 번호 부여. **번호는 `vlm_budget_eval/`의 ⑤–㉒에서 연속**되므로 cross-reference가 깔끔: 이 프로젝트의 발견은 ㉓부터 시작.
 
-마지막 업데이트: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b 미스 분해 + 3d-ii ASIN disambig + 3d-i synonym matcher; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ ㉛ landed; Phase 2 + 3 누적 결론)
+마지막 업데이트: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b 미스 분해 + 3d-ii ASIN disambig + 3d-i synonym matcher + B=2 action stratification; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ ㉛ ㉜ landed; Phase 2 + 3 누적 결론)
 
 ## `vlm_budget_eval/` heritage
 
@@ -354,3 +354,30 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 - ㉒ — *강하게 corroborated* (㉖).
 
 **데이터 위치.** `runs/phase3di_synonym_matcher/<UTC>_b1/trajectories.jsonl` + meta. 재현: `scripts/run_phase3b.py --budget 1 --n-tasks 100 --out-base runs/phase3di_synonym_matcher` (vllm 필요; 매처 upgrade 는 `src/agent_budget_eval/option_aware.py` 에 있고 runner 코드 변경 없이 동작). Total wall ≈ 1 분.
+
+### ㉜ — Iteration "harm" 메커니즘: LLM 의 첫 추가 action 은 *re-search* 이고 원본 query 에서 정보를 떨어뜨림 (Phase 3b B=2 stratified)
+
+**Setup.** ㉘ 가 B=2 vs B=1 paired 에서 hurt (sign-test p≈0.05) 임을 확립. 하지만 ㉘ 의 aggregate framing 은 너무 거침 — B=2 에서 agent 의 "extra LLM action" 은 여러 action kind 중 하나. ㉜ 는 100 paired 세션을 step-1 action *kind* 로 stratify 한 후 각 stratum 안에서 sign test 실행. 가설: *re-search* 와 *click ASIN* 이 두 dominant action kind 인데 그 중 하나만 구조적으로 information-discarding.
+
+**Headline (`scripts/analyze_b2_action_breakdown.py` → `runs/phase3b_b2_action_breakdown.{json,txt}`).**
+
+| step-1 action | n | better | same | worse | sign-test (two-sided) | net |
+|---|---:|---:|---:|---:|---:|---:|
+| **re-search** | **35** | **2** | **20** | **13** | **p ≈ 0.0074** | **−11** |
+| click ASIN | 65 | 19 | 22 | 24 | p ≈ 0.54 (NS) | −5 |
+
+**Re-search 가 ㉘ 를 driving 하는 action.** Step 1 에서 search query 를 재발행하면 decided session 의 13/15 = 87 % loss rate; ASIN 재선택은 거의 even (24/43 = 56 % loss, NS). ㉘ 가 "iteration *harms*" 라고 말한 것의 실체: "**LLM 의 search query 재발행 경향이 *harms*** ".
+
+**왜 re-search 가 지나?** 35 re-search step-1 action 중 **23 / 35 (66 %) 가 원본 query 보다 *짧은* query 생성**. 이 benchmark 에서 LLM 의 "query 다듬자" 본능은 정보를 systematically 떨어뜨림 — 일반적으로 attribute spec terms (color, size, price). 예시:
+
+- session 4: `machine wash men's tuxedo shirts heather blue large under $40` → `machine wash men's tuxedo shirts` (Δ −29 자; reward 1.00 → 0.30; color, size, price 잃음).
+- session 7: `wash cold, women's suiting & blazers, button closure, polyester spandex, long sleeve, z-da…` → `women's suiting & blazers` (Δ −101 자; reward 1.00 → 0.04; catastrophic loss).
+- session 31: `machine wash men's tuxedo shirts polyester heathers heathers cotton …` → `machine wash men's tuxedo shirts` (heathers/fit terms 잃음; reward 1.00 → 0.30).
+
+원본 goal text 가 information-dense (WebShop 가 모든 attribute spec 으로 자동 생성), 그래서 LLM 이 이 benchmark 에서 하는 어떤 "refinement" 든 goal 의 strict subset — 원본 goal 이 이미 encode 안 한 정보를 inject 못 함. LLM 은 외부 지식 없음; rewrite 는 순전히 token-level pruning. BM25 가 짧은 query 를 받으면 product title 과 overlap-match 할 attribute term 이 적어짐 → noisier first result.
+
+**㉔ ㉘ ㉚ 에 대한 함의.** ㉔ 는 "iteration adds noise on cost-of-pass" 라고 했음. ㉘ 는 "iteration harms per-session reward" 로 sharpen. ㉜ 는 이제 정확히 어떤 action 이 harm 하는지 식별: **search query 재발행**. ㉚ 가 다른 각도에서 corroborate: LLM 의 extra step 이 *forced* 되어 ASIN 재선택 (3d-ii) 일 때 harm 이 LLM 을 free 로 두는 것과 거의 같음 — 둘 다 BM25-first baseline 주변에 cluster, no significant net benefit.
+
+**가장 깔끔한 corollary 형태.** *LLM 이 search query 를 재발행하지 못하게 하라.* 첫 BM25-ranked 검색 결과가 평균적으로 agent 가 볼 수 있는 best outcome; fallback 이 land 하는 product page 를 바꾸는 어떤 LLM action 이든 더 나쁜 곳으로 land 하는 경향. 이게 paper 가 ship 해야 할 운영 규칙: 단일 LLM-generated search query 위에 one-step 결정론적 stopping policy.
+
+**데이터 위치.** `runs/phase3b_b2_action_breakdown.{json,txt}` (분석 산출물). 재현: `uv run python scripts/analyze_b2_action_breakdown.py` (모델 호출 없음; 순수 trajectory 분석; <2 초 wall).
