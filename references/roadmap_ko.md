@@ -65,9 +65,9 @@
 - [x] **0b. Smoke test** — 2026-04-25 완료. `scripts/run_scripted_smoke.py`이 buy_now > search > first-non-nav-clickable policy를 bridge 통해 실행. 5/5 episode가 `done` 도달, mean steps=3.0, mean reward=0.264, trajectory는 `runs/phase0b_smoke/<UTC>/trajectories.jsonl`. bridge가 두 action type (search[query], click[token])을 round-trip하고 non-zero reward를 emit하는 것 확인. 편의 wrapper: `scripts/start_webshop_server.sh`.
 - [x] **0c. Env wrapper** — 2026-04-25 완료. `src/agent_budget_eval/env.py` (`WebShopEnv` + `Observation` + `StepInfo`)이 bridge client + items 카탈로그를 wrap. 이미지 URL은 두 경로로 surface: (i) observation text에서 모든 ASIN을 파싱 후 `items_shuffle_1000.json`에서 lookup (multi-result 검색 페이지 커버); (ii) ASIN이 안 나오면 (product page는 제품명만 echo) 가장 최근의 `click[bxxx]` ASIN으로 fallback — env wrapper가 `_focused_asin` 추적. `tests/test_env.py`은 pure helper + bridge-required integration test 2개 커버, 6개 모두 pass. Q6은 옵션 (a) (catalog `image_url`, no Selenium)로 결정.
 - [x] **0d. Vanilla agent** — 2026-04-25 완료. **Action-only** prompt (ReAct CoT 없음), `src/agent_budget_eval/agents/vanilla.py`. Backend: vllm 0.19.1 OpenAI-compatible server on GPU 1 port **8001** (8000은 `evo_agents`의 Qwen2.5-32B 사용 중), `scripts/start_vllm.sh`로 시작. `Observation.image_urls` 전부를 image_url 블록으로 전달 (검색 결과 N개 thumbnail, 상품 페이지 1개). Token count는 `response.usage.{prompt_tokens,completion_tokens}` (이미지 토큰 포함). pure test 12개 + 2-task end-to-end smoke (`scripts/run_vanilla_smoke.py`) ~ episode당 12k prompt / 130 completion 토큰. 모델은 올바른 상품을 고른 후 옵션-click 루프에 빠짐 — heritage finding ⑧의 직접 발현 — Phase 1 baseline 데이터로 보존하고 "고치지" 않음.
-- [ ] **0e. Baseline run** — `scripts/run_baseline_react.py` — 100-task 평가. step별 trace + 최종 reward 기록.
+- [x] **0e. Baseline run** — 2026-04-25 완료. `scripts/run_vanilla_baseline.py`이 100 task를 vllm + WebShop infra에서 7.4분에 실행. `scripts/analyze_phase0e.py`로 집계. **헤드라인 (`runs/phase0e_baseline/20260425T132434Z/summary.json`)**: done rate **8%**, reward threshold **{>0, ≥0.5, =1.0}**에서 success rate **8% / 4% / 2%**, **cost-of-pass = 295k / 591k / 1181k 토큰/success** (Wang et al. 2508.02694). Mean reward 0.046, mean 14.04 steps/episode (대부분 max 15에서 멈춤), mean 23 k prompt + 184 completion 토큰/episode, parse-failure rate **0%**. 92% 실패 모드는 Phase 0d smoke의 option-click 루프가 이어진 것 — Phase 1 sufficiency oracle (설계: `docs/experiments/phase1_sufficiency_oracle_design.md`)이 그 14 step 중 몇 개가 wasted였는지 정량화 예정.
 
-**Exit criterion**: ≥100 task에 대해 step별 (input_text, output_text, input_tokens, output_tokens, action, reward) JSONL이 디스크에 저장됨.
+**Exit criterion**: ≥100 task에 대해 step별 (input_text, output_text, input_tokens, output_tokens, action, reward) JSONL이 디스크에 저장됨. ✅
 
 ### Phase 1 — Wastefulness 측정 (목표: 4일)
 
@@ -140,7 +140,7 @@
 
 ## 6. 다음 단위 작업 (now-doing)
 
-→ **Phase 0e**: 100-task vanilla baseline. `VanillaAgent`을 `--n-tasks 100 --max-steps 15`로 실행, trajectory를 `runs/phase0e_baseline/<UTC>/trajectories.jsonl`에 기록. 뽑을 헤드라인 수치: success rate (`done=True`), reward 분포 (mean / quartiles), step-count 분포, `cost-of-pass = total_prompt_tokens / n_successful_tasks` (Wang et al. 2508.02694). Bridge + vllm은 run 동안 유지. 추정 wall time 30–60분 on GPU 1.
+→ **Phase 1 (kickoff)**: `docs/experiments/phase1_sufficiency_oracle_design.md`에 따라 sufficiency-point oracle 구현. 첫 slice: `src/agent_budget_eval/oracle.py` + `scripts/run_sufficiency_oracle.py` + 10-task pilot run으로 monotonicity 검증 (binary-search safety) → 30-task subset → 100-task full. Forced-commit policy는 deterministic "first-clickable + buy now"; metric이 "에이전트가 충분히 알았는가" 측정에 머물도록 옵션 선택 의도적으로 skip. Heritage prediction ⑧ 테스트용 cohort 분리 (zi-known vs zi-unknown)는 oracle 출력에서 도출.
 
 ---
 
@@ -154,3 +154,4 @@
 | 2026-04-25 | Phase 0a setup을 idempotent reproducer `scripts/setup_webshop.sh`로 굳힘 (재실행은 no-op). Phase 0b 완료: scripted-policy `scripts/run_scripted_smoke.py`, 5/5 episode done, mean reward 0.264. 편의: `scripts/start_webshop_server.sh`. 다음: Phase 0c (env wrapper + image observation). |
 | 2026-04-25 | Phase 0c 완료: `src/agent_budget_eval/env.py` (`WebShopEnv`/`Observation`/`StepInfo`), text-ASIN 파싱과 product page용 `_focused_asin` fallback으로 image URL surface. 6/6 test pass (pure 4 + bridge-required 2). Q6 결정 (옵션 a). 다음: Phase 0d (vanilla VLM agent). |
 | 2026-04-25 | Phase 0d 완료: vllm 0.19.1 + Qwen2.5-VL-7B-Instruct on GPU 1 port 8001 (8000은 evo_agents 사용). Vanilla action-only agent (`src/agent_budget_eval/agents/vanilla.py`) + `scripts/run_vanilla_smoke.py`. pure test 12개 + 2-task end-to-end smoke 통과; 0/2가 `done` 도달 — 올바른 상품 고른 후 옵션-click 루프 (heritage ⑧, baseline 데이터로 보존). ~12k prompt / 130 completion 토큰 / episode. 다음: Phase 0e (100-task baseline). |
+| 2026-04-25 | Phase 0 완료. 0e baseline: live vllm + bridge stack에서 7.4분에 100 task. Done rate 8 %, cost-of-pass 295 k 토큰 (loose) / 591 k (medium) / 1181 k (strict, perfect-match). 실패의 92 %는 option-click 루프. 0e 중 vllm tuning: `--mm-processor-cache-gb 0` (vllm 0.19.1 mm-cache `AssertionError` 우회) + `--mm-processor-kwargs '{"max_pixels": 200704}'`으로 이미지 토큰을 32 K context 안으로. Phase 1 sufficiency-oracle 설계는 `docs/experiments/phase1_sufficiency_oracle_design{,_ko}.md`에 landing. 다음: oracle 구현 + wasted-iteration-rate 분포 생성. |

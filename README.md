@@ -17,12 +17,34 @@ Cost-aware sequential decision-making for VLM agents on web/GUI tasks.
 
 ## Quick start
 
+WebShop은 자체 Python 3.9 venv (sibling `/src/WebShop/`)에서 동작; 우리 프로젝트는 HTTP bridge로 통신. vllm Qwen2.5-VL-7B는 GPU 1, port 8001 (port 8000은 evo_agents 사용 중).
+
 ```bash
-uv sync --extra model --extra webshop --extra dev
-# Phase 0 commands will be filled in here as scripts/ accrues content.
+# 0. 프로젝트 venv (이 repo)
+uv sync --extra model --extra vllm --extra agent --extra dev
+
+# 1. WebShop 설치 (1회, idempotent)
+scripts/setup_webshop.sh small
+
+# 2. 두 개의 long-running 서버 (각각 별 터미널 또는 background)
+scripts/start_webshop_server.sh &      # bridge   :8765
+scripts/start_vllm.sh           &      # vllm     :8001
+
+# 3. 테스트
+uv run python -m pytest                # 18+ tests pass
+
+# 4. Phase 0b — scripted-policy smoke (~10s)
+uv run python scripts/run_scripted_smoke.py --n-tasks 5
+
+# 5. Phase 0d — vanilla VLM agent smoke (~10s)
+uv run python scripts/run_vanilla_smoke.py --n-tasks 2
+
+# 6. Phase 0e — 100-task vanilla baseline (~5-10min) + 분석
+uv run python scripts/run_vanilla_baseline.py --n-tasks 100
+uv run python scripts/analyze_phase0e.py            # cost-of-pass + plots
 ```
 
-GPU: `CUDA_VISIBLE_DEVICES=1` 사용 (호스트의 GPU 0은 다른 프로젝트가 점유).
+GPU: 모델 실행 명령은 `CUDA_VISIBLE_DEVICES=1` 사용 (GPU 0은 evo_agents의 vllm + 다른 프로젝트 점유).
 
 ## Repo structure
 
