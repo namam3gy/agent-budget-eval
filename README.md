@@ -14,9 +14,10 @@ Cost-aware sequential decision-making for VLM agents on web/GUI tasks.
 자세한 paper plan: [`references/project_ko.md`](./references/project_ko.md) / [`project.md`](./references/project.md).
 진행 추적: [`references/roadmap_ko.md`](./references/roadmap_ko.md) / [`roadmap.md`](./references/roadmap.md).
 발견: [`docs/insights/insights_ko.md`](./docs/insights/insights_ko.md) / [`insights.md`](./docs/insights/insights.md).
-재현 노트북: [`notebooks/phase2_3_demo.ipynb`](./notebooks/phase2_3_demo.ipynb) (pre-executed Phase 2 + Phase 3 walkthrough).
+종합 노트북 (모든 ㉓–㉜ 한눈에): [`notebooks/findings_overview.ipynb`](./notebooks/findings_overview.ipynb).
+재현 노트북 (Phase 2 + 3 상세): [`notebooks/phase2_3_demo.ipynb`](./notebooks/phase2_3_demo.ipynb).
 
-## Headline findings (㉓–㉛)
+## Headline findings (㉓–㉜)
 
 Phase 0–3 complete; n=100 paired, Qwen2.5-VL-7B-Instruct on WebShop.
 
@@ -28,8 +29,9 @@ Phase 0–3 complete; n=100 paired, Qwen2.5-VL-7B-Instruct on WebShop.
 - **㉘** Option-aware deterministic fallback lifts strict success **0–3 → 40–47 / 100** at the same token cost. Paired sign-test on B=1 vs B=2: 21 better / 42 same / 37 worse, two-sided p ≈ 0.05 → **iteration *harms*, not just adds noise**.
 - **㉚** LLM ASIN re-ranking (1 extra LLM call) drops strict 47 → 38, mean reward 0.71 → 0.58, cost-of-pass(strict) rises 15 ×. Even constrained-to-retrieval LLM iteration is net-negative; BM25's first result dominates the LLM's pick.
 - **㉛** Synonym + prefix-strip matcher (`grey↔gray`, drop `xnj-tshirt334-` prefixes): identical reward on every one of 100 sessions. WebShop's reward function requires *exact* spec-string matches → deterministic strict ceiling is ≈ 47, not the static 96.
+- **㉜** ㉘'s "iteration harms" mechanism identified: stratifying B=2 step-1 actions, **re-search** loses 13/15 = 87 % of decided pairings (sign-test p≈0.007), while ASIN re-selection is even (NS). 66 % of re-searches produce a *shorter* query than the original — the LLM systematically drops attribute spec terms.
 
-**Punchline**: on this benchmark, the LLM's value-add stops at **one search-query generation**; everything else is downstream of a strong retrieval baseline + deterministic option-aware policy. Heritage ⑧ ("the model fails to recognize 'I already know'") is corroborated in its strongest form across every form of iteration tested.
+**Punchline**: on this benchmark, the LLM's value-add stops at **one search-query generation**; everything else is downstream of a strong retrieval baseline + deterministic option-aware policy. Heritage ⑧ ("the model fails to recognize 'I already know'") is corroborated in its strongest form across every form of iteration tested. **Operational rule**: don't let the LLM reissue the search query.
 
 ## Quick start
 
