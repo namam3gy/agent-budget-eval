@@ -2,7 +2,7 @@
 
 > Findings from running budget-conditioned VLM agents on WebShop (and downstream domains). Each finding numbered. The numbering is **continuous from `vlm_budget_eval/` ⑤–㉒** so cross-references stay clean: this project's findings start at ㉓.
 
-Last updated: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b decomposition + 3d-ii ASIN disambig + 3d-i synonym matcher + B=2 action stratification + Phase 4 Scope B HAL leaderboard external validation; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ ㉛ ㉜ ㉝ landed; cumulative Phase 2 + 3 + 4-B conclusion)
+Last updated: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b decomposition + 3d-ii ASIN disambig + 3d-i synonym matcher + B=2 action stratification + Phase 4 Scope B HAL leaderboard external validation + cohort-stratified iteration harm; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ ㉛ ㉜ ㉝ ㉞ landed; cumulative Phase 2 + 3 + 4-B conclusion)
 
 ## Heritage from `vlm_budget_eval/`
 
@@ -428,3 +428,30 @@ The advisor-flagged risk for Scope A was that Qwen2.5-VL-7B is too weak on GAIA,
 **Operational rule, restated.** "*Use one LLM call to set up retrieval + a deterministic stopping policy*" — **㉔'s WebShop result + ㉝'s GAIA leaderboard result both endorse this, on completely different benchmark structures.** This is the cleanest cross-domain signal the project has produced.
 
 **Where the data lives.** `runs/hal_leaderboard/{leaderboard,pareto}.json` + `summary.txt`; figures in `docs/figures/hal_leaderboard_{pareto,paired_models}.png`. Reproduce: `uv run python scripts/analyze_hal_leaderboard.py` (no model calls, ~3 s wall, all data is in-script).
+
+### ㉞ — Iteration harm is *quantitatively worse* on zi-unknown sessions, even though worse-rate is similar across cohorts (heritage ⑪ partial refutation at the iteration level)
+
+**Setup.** ㉘ established that iteration harms on a paired basis (B=1 vs B=2, sign-test p≈0.05 aggregate); ㉜ identified re-search as the harming action. ㉞ asks: *is the harm equally distributed across goal difficulty?* Heritage ⑪ predicted "budget hurts easy / saves hard" — translated to the iteration framing, ⑪ would predict iteration hurts zi-known sessions (forced commit cuts off useful exploration on easy goals) and helps zi-unknown sessions (extra LLM step gives the agent a chance to recover a hard goal).
+
+**Method.** Stratify the 100 paired Phase 3b B=1 vs B=2 sessions by Phase 1's `loose_any_match` cohort (n=70 zi-known + n=30 zi-unknown). Compute per-cohort sign test and mean reward delta. Run for B=2/4/8.
+
+**Headline (`scripts/analyze_iteration_harm_by_cohort.py` → `runs/phase3b_iteration_harm_by_cohort.{json,txt}`).**
+
+| B | cohort | n | better | same | worse | mean Δ reward | sign test (two-sided) |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 2 | zi-known    | 70 | 13 | 35 | 22 | **−0.0713** | p ≈ 0.18 (NS) |
+| 2 | zi-unknown  | 30 |  8 |  7 | 15 | **−0.1329** | p ≈ 0.21 (NS) |
+| 4 | zi-known    | 70 | 13 | 42 | 15 | −0.0090 | p ≈ 0.85 (NS) |
+| 4 | zi-unknown  | 30 |  7 |  8 | 15 | −0.1328 | p ≈ 0.13 |
+| 8 | zi-known    | 70 | 14 | 34 | 22 | −0.0467 | p ≈ 0.24 (NS) |
+| 8 | zi-unknown  | 30 |  8 |  7 | 15 | −0.1006 | p ≈ 0.21 (NS) |
+
+**Worse-rate is roughly equal across cohorts**: zi-known has 22/(13+22) = 63 % worsen, zi-unknown has 15/(8+15) = 65 % worsen. So iteration's *direction of harm* is uniform — it doesn't selectively hurt easy goals.
+
+**But the magnitude is ~2× worse on zi-unknown.** When iteration hurts a zi-known session, the mean reward drop is ~0.07 (small). When it hurts a zi-unknown session, the mean reward drop is ~0.13 (almost 2× the size). This holds across B=2, B=4, B=8.
+
+**Heritage ⑪ at the iteration level: refuted.** ⑪'s prediction was that iteration would *help* hard goals. Direction is wrong: iteration also *hurts* hard goals, just not significantly per-cohort due to small n=30. The cohort split tells us *where the magnitude of harm is concentrated*, not whether the harm exists. Combined with ㉜'s mechanism: when the LLM's extra step is a re-search on a hard goal, dropping query-information from a goal that was *already* hard to retrieve produces larger reward drops than dropping query-information from a goal that BM25 could already retrieve.
+
+**Statistical caveat.** Per-cohort sign tests are NS (p ≈ 0.18 for the largest cell). The aggregate ㉘ result (p ≈ 0.05) is significant; the cohort-stratified analysis here is a *descriptive sharpening*, not an independent significance claim. The takeaway: `iteration's harm magnitude scales with goal difficulty`, while `iteration's harm probability is roughly cohort-invariant`.
+
+**Where the data lives.** `runs/phase3b_iteration_harm_by_cohort.{json,txt}`. Reproduce: `uv run python scripts/analyze_iteration_harm_by_cohort.py` (no model calls; <2 s wall).

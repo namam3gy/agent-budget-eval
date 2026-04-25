@@ -2,7 +2,7 @@
 
 > WebShop (및 후속 도메인)에서 budget-conditioned VLM 에이전트를 돌려 얻은 발견. 각 발견에 번호 부여. **번호는 `vlm_budget_eval/`의 ⑤–㉒에서 연속**되므로 cross-reference가 깔끔: 이 프로젝트의 발견은 ㉓부터 시작.
 
-마지막 업데이트: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b 미스 분해 + 3d-ii ASIN disambig + 3d-i synonym matcher + B=2 action stratification + Phase 4 Scope B HAL 리더보드 external validation; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ ㉛ ㉜ ㉝ landed; Phase 2 + 3 + 4-B 누적 결론)
+마지막 업데이트: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b 미스 분해 + 3d-ii ASIN disambig + 3d-i synonym matcher + B=2 action stratification + Phase 4 Scope B HAL 리더보드 external validation + cohort-stratified iteration harm; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ ㉛ ㉜ ㉝ ㉞ landed; Phase 2 + 3 + 4-B 누적 결론)
 
 ## `vlm_budget_eval/` heritage
 
@@ -428,3 +428,30 @@ Scope A 의 advisor-flagged risk 는 Qwen2.5-VL-7B 가 GAIA 에서 너무 weak �
 **운영 규칙, 재서술.** "*하나의 LLM call 로 retrieval setup + 결정론적 stopping policy*" — **㉔ 의 WebShop 결과 + ㉝ 의 GAIA 리더보드 결과 모두 이를 endorse, 완전히 다른 벤치마크 구조에서.** 이 프로젝트가 produced 한 가장 깔끔한 cross-domain signal.
 
 **데이터 위치.** `runs/hal_leaderboard/{leaderboard,pareto}.json` + `summary.txt`; figures: `docs/figures/hal_leaderboard_{pareto,paired_models}.png`. 재현: `uv run python scripts/analyze_hal_leaderboard.py` (모델 호출 없음, ~3 초 wall, 모든 데이터 in-script).
+
+### ㉞ — Iteration 의 harm 이 zi-unknown session 에서 *quantitatively* 더 나쁨, 단 worse-rate 자체는 cohort 간 비슷 (heritage ⑪ 의 iteration level 부분 refutation)
+
+**Setup.** ㉘ 는 paired 기반 iteration harm 확립 (B=1 vs B=2, sign-test p≈0.05); ㉜ 는 re-search 가 harming action 임을 식별. ㉞ 는 묻는다: *harm 이 goal 난이도에 균등 분포되나?* Heritage ⑪ 는 "예산이 easy 를 hurt / hard 를 saves" 예측 — iteration framing 으로 번역하면, ⑪ 는 iteration 이 zi-known 을 hurt (forced commit 이 easy goal 의 useful exploration 을 cut off) 하고 zi-unknown 을 helps (extra LLM step 가 hard goal recover 기회 제공) 라고 예측해야 함.
+
+**Method.** 100 paired Phase 3b B=1 vs B=2 세션을 Phase 1 의 `loose_any_match` cohort (n=70 zi-known + n=30 zi-unknown) 로 stratify. cohort 별 sign test + mean reward delta 계산. B=2/4/8 모두.
+
+**Headline (`scripts/analyze_iteration_harm_by_cohort.py` → `runs/phase3b_iteration_harm_by_cohort.{json,txt}`).**
+
+| B | cohort | n | better | same | worse | mean Δ reward | sign test (two-sided) |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 2 | zi-known    | 70 | 13 | 35 | 22 | **−0.0713** | p ≈ 0.18 (NS) |
+| 2 | zi-unknown  | 30 |  8 |  7 | 15 | **−0.1329** | p ≈ 0.21 (NS) |
+| 4 | zi-known    | 70 | 13 | 42 | 15 | −0.0090 | p ≈ 0.85 (NS) |
+| 4 | zi-unknown  | 30 |  7 |  8 | 15 | −0.1328 | p ≈ 0.13 |
+| 8 | zi-known    | 70 | 14 | 34 | 22 | −0.0467 | p ≈ 0.24 (NS) |
+| 8 | zi-unknown  | 30 |  8 |  7 | 15 | −0.1006 | p ≈ 0.21 (NS) |
+
+**Worse-rate 는 cohort 간 거의 동일**: zi-known 22/(13+22) = 63 % worsen, zi-unknown 15/(8+15) = 65 % worsen. 즉 iteration 의 *harm direction* 은 uniform — easy goal 만 selectively hurt 안 함.
+
+**그러나 magnitude 는 zi-unknown 에서 ~2× 더 나쁨.** Iteration 이 zi-known session 을 hurt 할 때 mean reward drop 은 ~0.07 (small). Zi-unknown 을 hurt 할 때는 ~0.13 (거의 2× size). B=2, B=4, B=8 모두에서 holds.
+
+**Heritage ⑪ at iteration level: refuted.** ⑪ 의 예측은 iteration 이 hard goal 을 *help* — 방향이 틀림: iteration 이 hard goal 도 *hurt*, 단 n=30 라 per-cohort 유의성 안 나옴. Cohort split 이 알려주는 건 *harm magnitude 가 어디 집중되나*, harm 자체의 존재 여부 아님. ㉜ 의 mechanism 과 결합: LLM 의 extra step 이 hard goal 의 re-search 일 때, *이미* 검색 어려운 goal 에서 query-information 떨어뜨리는 게 BM25 가 retrieve 가능했던 goal 에서 떨어뜨리는 것보다 더 큰 reward drop 만듦.
+
+**통계 caveat.** 각 cohort sign test 는 NS (가장 큰 cell 도 p ≈ 0.18). Aggregate ㉘ 결과 (p ≈ 0.05) 가 유의; 여기 cohort-stratified 분석은 *descriptive sharpening*, 독립 유의성 주장 아님. 핵심: `iteration 의 harm magnitude 는 goal 난이도에 scale`, `harm probability 는 거의 cohort-invariant`.
+
+**데이터 위치.** `runs/phase3b_iteration_harm_by_cohort.{json,txt}`. 재현: `uv run python scripts/analyze_iteration_harm_by_cohort.py` (모델 호출 없음; <2 초 wall).

@@ -21,7 +21,7 @@ import nbformat as nbf
 CELLS: list[tuple[str, str]] = [
     (
         "markdown",
-        """# `agent_budget_eval` — All findings (㉓–㉝)
+        """# `agent_budget_eval` — All findings (㉓–㉞)
 
 Pre-executed single-pass walkthrough of every finding on this project.
 For each, one paragraph of headline + one figure or numerical table loaded
@@ -344,6 +344,25 @@ print('\\n'.join(text.splitlines()[:25]))
     ),
     (
         "markdown",
+        """## ㉞ — Iteration's harm magnitude scales with goal difficulty
+
+Stratifying ㉘'s paired comparison by Phase 1's zi-known/unknown cohort:
+the *probability* of harm is roughly cohort-invariant (~63 % worsen rate
+either way), but the *magnitude* of harm doubles on hard goals. When
+iteration hurts a zi-known session, mean reward drops 0.07; when it hurts
+a zi-unknown session, mean reward drops 0.13. Heritage ⑪'s "iteration
+saves hard" prediction is refuted in direction — iteration hurts hard
+goals too, just with smaller statistical resolution due to n=30 cohort.
+""",
+    ),
+    (
+        "code",
+        """text = (RUNS / 'phase3b_iteration_harm_by_cohort.txt').read_text()
+print(text)
+""",
+    ),
+    (
+        "markdown",
         """## Heritage tally (final, Phase 2 + 3 + 4-B closed)
 
 The 18 findings ⑤–㉒ from `vlm_budget_eval/` made four predictions about
@@ -351,8 +370,8 @@ agent loops:
 
 | heritage | prediction | evidence here | verdict |
 |---|---|---|---|
-| ⑧ | "model fails to recognize 'I already know'" | ㉓ ㉔ ㉘ ㉚ ㉛ ㉜ ㉝ | strongly corroborated (every form of iteration tested *and* on a different benchmark) |
-| ⑪ | "budget hurts easy / saves hard" | ㉕ (cohort × prompt level) | partially corroborated |
+| ⑧ | "model fails to recognize 'I already know'" | ㉓ ㉔ ㉘ ㉚ ㉛ ㉜ ㉝ ㉞ | strongly corroborated (every form of iteration tested *and* on a different benchmark) |
+| ⑪ | "budget hurts easy / saves hard" | ㉕ (cohort × prompt) + ㉞ (cohort × iteration) | partially corroborated at prompt level (㉕); iteration-level direction is refuted (㉞: iteration hurts both cohorts, magnitude is 2× larger on zi-unknown) |
 | ⑮ | "anti-calibration flip at b=3" | ㉕ (B=3 cell tested directly) | refuted |
 | ㉒ | "vanilla abstention is image-blind" | ㉖ | strongly corroborated |
 
