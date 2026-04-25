@@ -76,6 +76,10 @@ class EpisodeRecord:
     final_reward: float = 0.0
     done: bool = False
     n_steps: int = 0
+    # WebShop session ID — needed by Phase 1 oracle to replay this trajectory
+    # against the same goal. Set by the caller (e.g. baseline driver) so we
+    # have a deterministic session-to-goal mapping; stays None if not used.
+    session: Optional[str] = None
 
 
 def _format_user_text(obs: Observation) -> str:
@@ -162,7 +166,7 @@ class VanillaAgent:
         instruction_text: Optional[str] = None,
     ) -> EpisodeRecord:
         obs = self.env.reset(session=session, instruction_text=instruction_text)
-        ep = EpisodeRecord(initial_observation=obs.text)
+        ep = EpisodeRecord(initial_observation=obs.text, session=session)
         for step in range(self.max_steps):
             action, raw, p_toks, c_toks, parse_failed = self._generate_action(obs)
             new_obs, info = self.env.step(action)

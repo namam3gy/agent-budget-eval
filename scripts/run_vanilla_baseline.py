@@ -85,7 +85,9 @@ def main() -> int:
         for task_idx in range(args.n_tasks):
             t0 = time.time()
             try:
-                ep = agent.run_episode()
+                # Deterministic session per task_idx so the Phase 1 oracle
+                # can replay each trajectory against the same goal.
+                ep = agent.run_episode(session=str(task_idx))
             except Exception as exc:  # noqa: BLE001 - report and continue
                 print(f"task {task_idx}: ERROR {type(exc).__name__}: {exc}")
                 continue
