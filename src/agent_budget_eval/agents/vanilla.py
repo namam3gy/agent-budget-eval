@@ -193,20 +193,30 @@ class VanillaAgent:
         ep: EpisodeRecord,
         obs: Observation,
         max_commit_steps: int,
+        option_aware: bool = False,
     ) -> None:
         """Deterministic fallback after the budget is exhausted.
 
-        Reuses `oracle.forced_commit_action` (buy_now > search > first_asin >
-        first_non_nav) so a budget-exhausted episode still has a chance to
-        terminate at a non-zero reward. Steps record into the `commit_fallback_*`
-        fields, NOT into `ep.steps` — Phase 1 oracle replay must stay clean.
-        Costs zero LLM tokens, so cost-of-pass numerator is unaffected.
+        Default reuses `oracle.forced_commit_action` (buy_now > search >
+        first_asin > first_non_nav) — Phase 2 policy. With `option_aware=True`,
+        uses `option_aware.OptionAwareCommitter` instead, which on a product
+        page selects matching options before clicking Buy Now (Phase 3b).
+        Either way, fallback steps go into `commit_fallback_*` fields and
+        cost zero LLM tokens.
         """
-        # Deferred import to avoid a circular reference at module load.
-        from ..oracle import forced_commit_action
+        # Deferred imports to avoid a circular reference at module load.
+        if option_aware:
+            from ..option_aware import OptionAwareCommitter
+
+            committer = OptionAwareCommitter()
+            policy = committer.next_action
+        else:
+            from ..oracle import forced_commit_action
+
+            policy = forced_commit_action
 
         for _ in range(max_commit_steps):
-            action = forced_commit_action(obs)
+            action = policy(obs)
             if action is None:
                 break
             new_obs, info = self.env.step(action)
@@ -226,6 +236,7 @@ class VanillaAgent:
         instruction_text: Optional[str] = None,
         commit_on_exhaust: bool = False,
         max_commit_steps: int = 6,
+        option_aware_commit: bool = False,
     ) -> EpisodeRecord:
         obs = self.env.reset(session=session, instruction_text=instruction_text)
         ep = EpisodeRecord(initial_observation=obs.text, session=session)
@@ -256,7 +267,9 @@ class VanillaAgent:
                 break
         ep.n_steps = len(ep.steps)
         if commit_on_exhaust and not ep.done:
-            self._run_commit_fallback(ep, obs, max_commit_steps)
+            self._run_commit_fallback(
+                ep, obs, max_commit_steps, option_aware=option_aware_commit
+            )
         return ep
 
     def _generate_action(self, obs: Observation) -> tuple[str, str, int, int, bool]:
