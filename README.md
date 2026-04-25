@@ -14,6 +14,22 @@ Cost-aware sequential decision-making for VLM agents on web/GUI tasks.
 자세한 paper plan: [`references/project_ko.md`](./references/project_ko.md) / [`project.md`](./references/project.md).
 진행 추적: [`references/roadmap_ko.md`](./references/roadmap_ko.md) / [`roadmap.md`](./references/roadmap.md).
 발견: [`docs/insights/insights_ko.md`](./docs/insights/insights_ko.md) / [`insights.md`](./docs/insights/insights.md).
+재현 노트북: [`notebooks/phase2_3_demo.ipynb`](./notebooks/phase2_3_demo.ipynb) (pre-executed Phase 2 + Phase 3 walkthrough).
+
+## Headline findings (㉓–㉛)
+
+Phase 0–3 complete; n=100 paired, Qwen2.5-VL-7B-Instruct on WebShop.
+
+- **㉓** Vanilla agent loops past sufficiency on 70 / 100 zi-known tasks; oracle gets ~22 × the reward at 3 orders of magnitude lower step cost.
+- **㉔** Forced-commit fallback at B=1 hits cost-of-pass = **323 tokens / loose-success — 1000 × below the Phase 0e baseline (323 540)**. Iteration is uniformly worse.
+- **㉕** Heritage ⑮ "anti-calibration flip at B=3" *refuted* on this testbed (interpolates trend cleanly).
+- **㉖** Image-blind ablation: paired reward delta = 0; token cost halved → image-blind is **Pareto-better on cost-of-pass at every B**. Heritage ㉒ strongly corroborated.
+- **㉗** 96 / 100 goals require ≥1 non-price option spec → option selection is the dominant lever, not search refinement.
+- **㉘** Option-aware deterministic fallback lifts strict success **0–3 → 40–47 / 100** at the same token cost. Paired sign-test on B=1 vs B=2: 21 better / 42 same / 37 worse, two-sided p ≈ 0.05 → **iteration *harms*, not just adds noise**.
+- **㉚** LLM ASIN re-ranking (1 extra LLM call) drops strict 47 → 38, mean reward 0.71 → 0.58, cost-of-pass(strict) rises 15 ×. Even constrained-to-retrieval LLM iteration is net-negative; BM25's first result dominates the LLM's pick.
+- **㉛** Synonym + prefix-strip matcher (`grey↔gray`, drop `xnj-tshirt334-` prefixes): identical reward on every one of 100 sessions. WebShop's reward function requires *exact* spec-string matches → deterministic strict ceiling is ≈ 47, not the static 96.
+
+**Punchline**: on this benchmark, the LLM's value-add stops at **one search-query generation**; everything else is downstream of a strong retrieval baseline + deterministic option-aware policy. Heritage ⑧ ("the model fails to recognize 'I already know'") is corroborated in its strongest form across every form of iteration tested.
 
 ## Quick start
 
