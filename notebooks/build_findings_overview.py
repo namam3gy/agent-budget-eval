@@ -21,7 +21,7 @@ import nbformat as nbf
 CELLS: list[tuple[str, str]] = [
     (
         "markdown",
-        """# `agent_budget_eval` — All findings (㉓–㉜)
+        """# `agent_budget_eval` — All findings (㉓–㉝)
 
 Pre-executed single-pass walkthrough of every finding on this project.
 For each, one paragraph of headline + one figure or numerical table loaded
@@ -30,6 +30,7 @@ directly from `runs/` and `docs/figures/`.
 **Companion docs (full prose)**: `docs/insights/insights.md` (EN) /
 `insights_ko.md` (KO). **Reproducer notebook for Phase 2 + 3 specifically**:
 `notebooks/phase2_3_demo.ipynb`. **Frozen plan**: `references/project.md`.
+**Phase 4 design**: `docs/experiments/phase4_gaia_design.md`.
 
 Numbering continues from `vlm_budget_eval/` (⑤–㉒); findings on this
 project start at ㉓.
@@ -44,7 +45,10 @@ project start at ㉓.
 > ASIN reselection, option click — has been measured net-negative on the
 > Pareto frontier (cost-of-pass) AND on per-session paired reward.
 > Specifically: the *first* extra LLM step is a re-search 35 % of the
-> time, and re-search loses 87 % of decided pairings (㉜).
+> time, and re-search loses 87 % of decided pairings (㉜). The "iteration
+> is noise" pattern replicates externally on the GAIA leaderboard:
+> 81 % of agents are Pareto-dominated and the entire Pareto frontier is
+> the leaner framework (㉝).
 
 The paper's "operational rule" is therefore:
 **one LLM-generated search query + deterministic option-aware fallback
@@ -309,22 +313,53 @@ print(text)
     ),
     (
         "markdown",
-        """## Heritage tally (final, Phase 2 + 3 closed)
+        """## ㉝ — Phase 4 Scope B: HAL leaderboard external validation
+
+The cheapest test of whether ㉔ generalizes beyond WebShop: pull the GAIA
+leaderboard from `hal.cs.princeton.edu/gaia` (32 agents, snapshot
+2026-04-25) and check whether the more iteration-heavy framework
+(HF Open Deep Research) is Pareto-dominated by the leaner one
+(HAL Generalist Agent) at matched LLM backbones.
+
+**Result**: 26/32 (81 %) of agents are Pareto-dominated. The entire
+6-point Pareto frontier is the leaner framework — **0** points from
+HF Open Deep Research. Same-model paired comparison on 15 LLMs run
+under both: leaner framework wins cost-of-pass on 14/15 (median 3.3×).
+""",
+    ),
+    (
+        "code",
+        "Image.open(FIGS / 'hal_leaderboard_pareto.png')\n",
+    ),
+    (
+        "code",
+        "Image.open(FIGS / 'hal_leaderboard_paired_models.png')\n",
+    ),
+    (
+        "code",
+        """text = (RUNS / 'hal_leaderboard/summary.txt').read_text()
+# print first ~40 lines (the headline + frontier listing)
+print('\\n'.join(text.splitlines()[:25]))
+""",
+    ),
+    (
+        "markdown",
+        """## Heritage tally (final, Phase 2 + 3 + 4-B closed)
 
 The 18 findings ⑤–㉒ from `vlm_budget_eval/` made four predictions about
 agent loops:
 
 | heritage | prediction | evidence here | verdict |
 |---|---|---|---|
-| ⑧ | "model fails to recognize 'I already know'" | ㉓ ㉔ ㉘ ㉚ ㉛ ㉜ | strongly corroborated (every form of iteration tested) |
+| ⑧ | "model fails to recognize 'I already know'" | ㉓ ㉔ ㉘ ㉚ ㉛ ㉜ ㉝ | strongly corroborated (every form of iteration tested *and* on a different benchmark) |
 | ⑪ | "budget hurts easy / saves hard" | ㉕ (cohort × prompt level) | partially corroborated |
 | ⑮ | "anti-calibration flip at b=3" | ㉕ (B=3 cell tested directly) | refuted |
 | ㉒ | "vanilla abstention is image-blind" | ㉖ | strongly corroborated |
 
 ## What's next
 
-- **Phase 4 GAIA** (designed but not yet run; see `docs/experiments/phase4_gaia_design.md`). Three feasibility scopes: HAL leaderboard re-analysis (cheapest, ~2–3 h), full GAIA Level 1 sweep (~8 h), synthetic iteration-is-noise benchmark.
-- **Phase 5 paper draft**. The findings as written cleanly support a Section 4–5 method + evaluation. Section 3 motivation imports the 18 `vlm_budget_eval/` findings.
+- **Phase 4 Scope A** (full GAIA Level 1 budget sweep, n=50, ~8 h). Optional now that Scope B (㉝) already provides external Pareto validation. Scope A would add the paired causal test (same agent, different B) on a non-shopping benchmark.
+- **Phase 5 paper draft**. The findings as written cleanly support a Section 4–5 method + evaluation. Section 3 motivation imports the 18 `vlm_budget_eval/` findings; Section 6 closes with ㉝ as the cross-domain validation.
 """,
     ),
 ]

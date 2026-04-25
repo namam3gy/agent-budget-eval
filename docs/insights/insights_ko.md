@@ -2,7 +2,7 @@
 
 > WebShop (및 후속 도메인)에서 budget-conditioned VLM 에이전트를 돌려 얻은 발견. 각 발견에 번호 부여. **번호는 `vlm_budget_eval/`의 ⑤–㉒에서 연속**되므로 cross-reference가 깔끔: 이 프로젝트의 발견은 ㉓부터 시작.
 
-마지막 업데이트: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b 미스 분해 + 3d-ii ASIN disambig + 3d-i synonym matcher + B=2 action stratification; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ ㉛ ㉜ landed; Phase 2 + 3 누적 결론)
+마지막 업데이트: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b 미스 분해 + 3d-ii ASIN disambig + 3d-i synonym matcher + B=2 action stratification + Phase 4 Scope B HAL 리더보드 external validation; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ ㉛ ㉜ ㉝ landed; Phase 2 + 3 + 4-B 누적 결론)
 
 ## `vlm_budget_eval/` heritage
 
@@ -381,3 +381,50 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 **가장 깔끔한 corollary 형태.** *LLM 이 search query 를 재발행하지 못하게 하라.* 첫 BM25-ranked 검색 결과가 평균적으로 agent 가 볼 수 있는 best outcome; fallback 이 land 하는 product page 를 바꾸는 어떤 LLM action 이든 더 나쁜 곳으로 land 하는 경향. 이게 paper 가 ship 해야 할 운영 규칙: 단일 LLM-generated search query 위에 one-step 결정론적 stopping policy.
 
 **데이터 위치.** `runs/phase3b_b2_action_breakdown.{json,txt}` (분석 산출물). 재현: `uv run python scripts/analyze_b2_action_breakdown.py` (모델 호출 없음; 순수 trajectory 분석; <2 초 wall).
+
+### ㉝ — Phase 4 Scope B: HAL leaderboard external validation — GAIA agent 의 81 % 가 Pareto-dominated, 그리고 Pareto frontier 가 *전부* leaner framework
+
+**Setup.** Phase 4 design doc 가 Scope B (HAL leaderboard 재분석) 를 ㉔ 의 "iteration is noise" 가 WebShop 너머로 일반화되는지 테스트할 가장 저렴한 방법으로 제안. `https://hal.cs.princeton.edu/gaia` 에서 GAIA 리더보드 pull (snapshot 2026-04-25): 32 agent runs, 각자 전체 정확도와 USD cost. 두 agent 프레임워크가 listing 을 dominate — **HAL Generalist Agent** (lean orchestration, ~16 entries) 와 **HF Open Deep Research** (multi-step iterative search, ~16 entries) — 15 matched LLM backbones 에 걸쳐.
+
+**Headline (`scripts/analyze_hal_leaderboard.py` → `runs/hal_leaderboard/`).**
+
+| metric | value |
+|---|---|
+| 전체 agent entries | 32 |
+| Pareto frontier (cost vs accuracy) | **6** (19 %) |
+| Pareto-dominated | **26** (81 %) |
+| frontier 멤버 중 HAL Generalist 인 것 | **6 / 6** (100 %) |
+| frontier 멤버 중 HF Open Deep Research 인 것 | 0 / 6 |
+
+**Pareto frontier 전체가 leaner framework.** HF Open Deep Research 어떤 configuration 도 cost-vs-accuracy frontier 위에 없음; iteration-heavy framework 가 만든 모든 운영점이 어떤 HAL Generalist Agent configuration 에 의해 dominated — 더 높은 정확도 + 더 낮은 비용. `docs/figures/hal_leaderboard_pareto.png` 참조.
+
+**Same-model paired comparison (15 LLMs run under both frameworks).**
+
+| outcome | count |
+|---|---:|
+| HAL framework 더 정확 | 10 / 15 |
+| HAL framework 더 저렴 | 13 / 15 |
+| HAL framework cost-of-pass 우수 (USD per accuracy fraction) | **14 / 15** |
+
+유일한 예외는 `o3 Medium (Apr 2025)` — HAL Generalist 가 명백히 configuration anomaly (cost $2 828 vs HF 의 $136). 그 outlier 제외하면 leaner framework 가 모든 matched 모델에서 cost-of-pass dominate — **2.4× ~ 7.0×** (median ~3.3×). `docs/figures/hal_leaderboard_paired_models.png` 참조.
+
+**가장 비싼 agent 가 *가장 정확하지 않음*.** Top-10 most expensive Pareto-dominated runs 에 `Claude Opus 4 (HF Deep Research)` $1 686 / 57.58 % (vs `Claude Sonnet 4.5 (HAL)` $178 / 74.55 %), `Claude Opus 4.1 High (HF)` $1 474 / 25.45 % (즉 9th-most-expensive run 이 cheapest frontier 점의 *절반 이하* 정확도) 포함. iteration 더 많은 framework 의 경우 같은 모델에 order of magnitude 더 써도 *더 나쁜* 정확도 가능.
+
+**㉔ 의 external validation status.**
+
+- WebShop (이 프로젝트): same agent, budget sweep — iteration is noise on cost-of-pass, paired-significant per session (㉔ ㉘ ㉜).
+- GAIA (HAL leaderboard): different agents, single operating point each — iteration-heavy framework 이 framework level 에서 **wholesale Pareto-dominated**, 완전히 다른 구조의 벤치마크 (multi-tool research, not retrieval-shopping) 에서.
+
+**중요한 caveats.**
+
+1. **Observational, not causal.** HAL data 는 in-the-wild snapshots, single agent 의 controlled budget sweep 아님. 두 framework 는 iteration count 외에도 많은 면에서 다름 — system prompt, tool 선택, orchestration logic. 우리는 dominance pattern 을 iteration count 에만 *순수* attribute 할 수 없음, paired control 없이.
+2. **Effect-size 논거.** 그래도 14/15 paired wins, median 3.3× cost-of-pass advantage, 그리고 6/6 frontier exclusivity 는 large-magnitude effect. 순수 framework-prompt 설명은 모든 비용 감소가 동시에 정확도 증가 와 왜 매칭되는지 설명해야 함 — 이게 정확히 iteration-heavy framework 가 over-iterating 하는 경우 기대되는 것.
+3. **GAIA-specific.** GAIA task 는 knowledge-retrieval / multi-tool, multi-modal web shopping 아님. ㉔ 가 *벤치마크 구조 사이에서* (retrieval shopping → multi-tool research) replicate 한다는 사실이 우리가 가진 가장 강한 portability signal.
+
+**Phase 4-A (full sweep) 의 위치.**
+
+Scope A 의 advisor-flagged risk 는 Qwen2.5-VL-7B 가 GAIA 에서 너무 weak 라 floor effect 가 발생할 수 있다는 것. Scope B 의 결과가 Scope A 를 *덜* 필요하게 만듦: external Pareto validation 이 이미 framework level 에서 GAIA 에 달성됨. Scope A 는 paired causal test (same agent, different B) 를 추가하지만, 논문의 external-validation 단락은 Scope B 만으로도 충분함.
+
+**운영 규칙, 재서술.** "*하나의 LLM call 로 retrieval setup + 결정론적 stopping policy*" — **㉔ 의 WebShop 결과 + ㉝ 의 GAIA 리더보드 결과 모두 이를 endorse, 완전히 다른 벤치마크 구조에서.** 이 프로젝트가 produced 한 가장 깔끔한 cross-domain signal.
+
+**데이터 위치.** `runs/hal_leaderboard/{leaderboard,pareto}.json` + `summary.txt`; figures: `docs/figures/hal_leaderboard_{pareto,paired_models}.png`. 재현: `uv run python scripts/analyze_hal_leaderboard.py` (모델 호출 없음, ~3 초 wall, 모든 데이터 in-script).

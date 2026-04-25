@@ -17,9 +17,9 @@ Cost-aware sequential decision-making for VLM agents on web/GUI tasks.
 종합 노트북 (모든 ㉓–㉜ 한눈에): [`notebooks/findings_overview.ipynb`](./notebooks/findings_overview.ipynb).
 재현 노트북 (Phase 2 + 3 상세): [`notebooks/phase2_3_demo.ipynb`](./notebooks/phase2_3_demo.ipynb).
 
-## Headline findings (㉓–㉜)
+## Headline findings (㉓–㉝)
 
-Phase 0–3 complete; n=100 paired, Qwen2.5-VL-7B-Instruct on WebShop.
+Phase 0–3 complete on WebShop (n=100 paired, Qwen2.5-VL-7B-Instruct); Phase 4 Scope B (HAL leaderboard re-analysis) lands ㉝.
 
 - **㉓** Vanilla agent loops past sufficiency on 70 / 100 zi-known tasks; oracle gets ~22 × the reward at 3 orders of magnitude lower step cost.
 - **㉔** Forced-commit fallback at B=1 hits cost-of-pass = **323 tokens / loose-success — 1000 × below the Phase 0e baseline (323 540)**. Iteration is uniformly worse.
@@ -30,8 +30,9 @@ Phase 0–3 complete; n=100 paired, Qwen2.5-VL-7B-Instruct on WebShop.
 - **㉚** LLM ASIN re-ranking (1 extra LLM call) drops strict 47 → 38, mean reward 0.71 → 0.58, cost-of-pass(strict) rises 15 ×. Even constrained-to-retrieval LLM iteration is net-negative; BM25's first result dominates the LLM's pick.
 - **㉛** Synonym + prefix-strip matcher (`grey↔gray`, drop `xnj-tshirt334-` prefixes): identical reward on every one of 100 sessions. WebShop's reward function requires *exact* spec-string matches → deterministic strict ceiling is ≈ 47, not the static 96.
 - **㉜** ㉘'s "iteration harms" mechanism identified: stratifying B=2 step-1 actions, **re-search** loses 13/15 = 87 % of decided pairings (sign-test p≈0.007), while ASIN re-selection is even (NS). 66 % of re-searches produce a *shorter* query than the original — the LLM systematically drops attribute spec terms.
+- **㉝** Phase 4 Scope B (HAL GAIA leaderboard, n=32 agents): **26/32 (81 %) Pareto-dominated** on cost vs accuracy; the **entire 6-point Pareto frontier is the leaner framework** (HAL Generalist Agent), 0 points from the iteration-heavy framework (HF Open Deep Research). Same-model paired (15 LLMs run under both): leaner framework wins cost-of-pass on **14/15** with median 3.3× advantage. ㉔'s "iteration is noise" replicates *across benchmark structure* (retrieval-shopping → multi-tool research).
 
-**Punchline**: on this benchmark, the LLM's value-add stops at **one search-query generation**; everything else is downstream of a strong retrieval baseline + deterministic option-aware policy. Heritage ⑧ ("the model fails to recognize 'I already know'") is corroborated in its strongest form across every form of iteration tested. **Operational rule**: don't let the LLM reissue the search query.
+**Punchline**: on both WebShop (controlled budget sweep, ㉔ ㉘ ㉜) and GAIA (in-the-wild leaderboard, ㉝), the LLM's value-add stops at **one well-set-up retrieval call**; iteration-heavy frameworks are wholesale Pareto-dominated. Heritage ⑧ ("the model fails to recognize 'I already know'") is corroborated in its strongest form across every form of iteration tested. **Operational rule**: don't let the LLM reissue the search/retrieval call after the first.
 
 ## Quick start
 

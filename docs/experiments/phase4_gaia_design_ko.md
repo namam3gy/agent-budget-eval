@@ -128,18 +128,18 @@ publishable 아님.
 
 ## 성공 / 실패의 모습
 
-**성공 (ㄘ 일반화)**: Phase 4 가 `phase2_pareto.png` 와 동일 모양의
+**성공 (㉔ 일반화)**: Phase 4 가 `phase2_pareto.png` 와 동일 모양의
 `phase4_pareto.png` 생성. Paper Section 6 한 문장: "WebShop 에서 documented
 된 iteration-is-noise 패턴이 GAIA Level 1 [Phase 4 figure] 에서도 holds;
 따라서 우리는 이게 cost-aware multimodal agent loop 의 속성이라고 주장,
 WebShop 한정이 아님."
 
-**부분 성공 (ㄘ 약하게 일반화)**: 곡선이 동일 방향이지만 effect size 작음.
+**부분 성공 (㉔ 약하게 일반화)**: 곡선이 동일 방향이지만 effect size 작음.
 Paper Section 6: "qualitatively replicated, smaller magnitude — possibly
 due to GAIA's heterogeneous task mix diluting the retrieval-style
 retargeting."
 
-**실패 (ㄘ 일반화 안 됨)**: GAIA 가 high B 가 cost-of-pass 에서 low B 이김
+**실패 (㉔ 일반화 안 됨)**: GAIA 가 high B 가 cost-of-pass 에서 low B 이김
 보임. 가장 informative 한 outcome — WebShop 결과가 "iteration is noise
 *on benchmarks where a strong deterministic retrieval baseline exists*"
 가 됨, sharper, more defensible 한 claim. Paper Section 6 그에 맞춰 reframe.

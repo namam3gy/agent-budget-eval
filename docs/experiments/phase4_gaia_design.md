@@ -134,18 +134,18 @@ combined with one of A or B; not standalone-publishable.
 
 ## What success / failure looks like
 
-**Success (ㄘ generalizes)**: Phase 4 gives a `phase4_pareto.png` with
+**Success (㉔ generalizes)**: Phase 4 gives a `phase4_pareto.png` with
 the same shape as `phase2_pareto.png`. Paper Section 6 has one
 sentence: "The iteration-is-noise pattern documented on WebShop also
 holds on GAIA Level 1 [Phase 4 figure]; we therefore claim this is a
 property of cost-aware multimodal agent loops, not of WebShop alone."
 
-**Partial success (ㄘ generalizes weakly)**: The curve has the same
+**Partial success (㉔ generalizes weakly)**: The curve has the same
 direction but a smaller effect size. Paper Section 6 says
 "qualitatively replicated, smaller magnitude — possibly due to GAIA's
 heterogeneous task mix diluting the retrieval-style retargeting."
 
-**Failure (ㄘ doesn't generalize)**: GAIA shows higher B beating lower
+**Failure (㉔ doesn't generalize)**: GAIA shows higher B beating lower
 B on cost-of-pass. This is the most informative outcome — the WebShop
 result becomes "iteration is noise *on benchmarks where a strong
 deterministic retrieval baseline exists*", a sharper, more defensible
