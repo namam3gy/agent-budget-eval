@@ -2,7 +2,7 @@
 
 > Findings from running budget-conditioned VLM agents on WebShop (and downstream domains). Each finding numbered. The numbering is **continuous from `vlm_budget_eval/` ⑤–㉒** so cross-references stay clean: this project's findings start at ㉓.
 
-Last updated: 2026-04-25 (Phase 2 sweep complete; ㉔ ㉕ ㉖ ㉗ landed, n=100 each)
+Last updated: 2026-04-25 (Phase 2 sweep + addendum + Phase 3a diagnostic; ㉔ ㉕ ㉖ ㉗ landed, n=100 each)
 
 ## Heritage from `vlm_budget_eval/`
 
@@ -176,10 +176,32 @@ The budget prompt **hurts the easy cohort by 0.036 and helps the hard cohort by 
 - `n_same_reward = 95` in the original (no-fallback) run is dominated by 0-vs-0 ties on stuck episodes — the addendum (with fallback) is the more rigorous test of the claim because it forces nearly every paired comparison to have a non-trivial reward.
 - The reward-delta CI is roughly ±0.05 (binomial Wilson on 27/50 differing pairs) — we cannot rule out a small positive image effect, just one big enough to justify the 2 × token cost.
 
-**Predictions corroborated / refuted.**
+**Where the data lives.** `runs/phase2_image_blind/20260425T170047Z/trajectories.jsonl` + `runs/phase2_image_blind_comparison.json` + `runs/phase2_image_blind_comparison_fallback_b8.json` + paired-comparison plots. Reproduce: `scripts/run_image_blind_ablation.py --n-tasks 100` (needs vllm) → `scripts/analyze_image_blind.py`; addendum: `scripts/run_phase2_sweep.py --condition image_blind_fallback --budget 8 --n-tasks 100` → `scripts/analyze_image_blind.py --vanilla-run runs/phase2_hard_truncation/.../b8 --blind-run runs/phase2_image_blind_fallback/.../b8 --out-suffix _fallback_b8`.
+
+### ㉗ — Strict-threshold success is bounded by the "skip options" fallback policy: 96/100 goals require options → ceiling ≈ 4/100 → achieved 0–3/100 across every Phase 2 condition
+
+**Setup.** Phase 3a static-+-paired analysis on the seven `hard_truncation` budget cells. Goal-text is scanned for option-shaped tokens (size, color, fit type, explicit `option: X` patterns) by `scripts/analyze_goal_options.py`. Each Phase 2 trajectory is then split into "perfect-attribute success" (reward = 1.0) vs "committed but partial" (done = True, reward < 1.0).
+
+**Headline (`runs/phase3_strict_gap.json`).**
+
+| B | n_committed | n_strict | n_strict_miss | misses on option-required goals | fraction |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 100 | 0 | 100 | 96 | 0.96 |
+| 2 | 100 | 0 | 100 | 96 | 0.96 |
+| 3 | 100 | 2 | 98 | 94 | 0.96 |
+| 4 | 100 | 1 | 99 | 95 | 0.96 |
+| 8 | 100 | 2 | 98 | 94 | 0.96 |
+| 16 | 100 | 2 | 98 | 94 | 0.96 |
+| 32 | 100 | 2 | 98 | 94 | 0.96 |
+
+**96 % of every strict-threshold miss is an option-required goal**, exactly matching the static prevalence of option-shaped tokens in the goal corpus (96 / 100). Only **4 / 100** goals have no option specification at all — these are the tasks where the fallback's "skip options" policy could *in principle* achieve reward = 1.0. Achieved strict success is 0–2 / 100, so even on the option-free tasks the fallback only gets reward = 1.0 about half the time (the LLM-chosen ASIN occasionally fails attribute match for non-option reasons — wrong product type, wrong gender, etc.).
+
+**Implication.** Phase 2's iteration-is-noise finding (㉔) only applies to *loose* and *medium* thresholds. Strict success has a structural ceiling of ≈ 4 / 100 under the current fallback, with achieved performance pegged at the ceiling × 50 % search-query precision. **Lifting strict success above 4 / 100 requires an option-aware policy** — either (a) the agent learns to click the goal-specified options before clicking Buy Now, or (b) the deterministic fallback is extended with an option-selection step that reads the goal and picks attribute-matching options. **The Phase 3b headroom is up to 50 ×** if either path works.
+
+**Predictions corroborated / refuted (cumulative tally).**
 - ⑧ — *strongly corroborated* via ㉔.
 - ⑪ — *partially corroborated* (budget hurts easy / saves hard at the *prompt* level) via ㉕.
-- ⑮ — *refuted* on this testbed (no regime change in cost-of-pass) via ㉕.
+- ⑮ — *refuted at the predicted budget* via ㉕.
 - ㉒ — *strongly corroborated* via ㉖.
 
-**Where the data lives.** `runs/phase2_image_blind/20260425T170047Z/trajectories.jsonl` + `runs/phase2_image_blind_comparison.json` + paired-comparison plot. Reproduce: `scripts/run_image_blind_ablation.py --n-tasks 100` (needs vllm) → `scripts/analyze_image_blind.py`.
+**Where the data lives.** `runs/phase3_goal_options.json` + `runs/phase3_strict_gap.json` + summary `.txt`. Reproduce: `scripts/analyze_goal_options.py` (no env, no LLM) → `scripts/analyze_strict_gap.py` (no env, no LLM). Total wall ≈ 5 s.

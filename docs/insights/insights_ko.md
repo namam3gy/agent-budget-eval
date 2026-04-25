@@ -2,7 +2,7 @@
 
 > WebShop (및 후속 도메인)에서 budget-conditioned VLM 에이전트를 돌려 얻은 발견. 각 발견에 번호 부여. **번호는 `vlm_budget_eval/`의 ⑤–㉒에서 연속**되므로 cross-reference가 깔끔: 이 프로젝트의 발견은 ㉓부터 시작.
 
-마지막 업데이트: 2026-04-25 (Phase 2 sweep 완료; ㉔ ㉕ ㉖ landed, n=100 each)
+마지막 업데이트: 2026-04-25 (Phase 2 sweep + addendum + Phase 3a diagnostic; ㉔ ㉕ ㉖ ㉗ landed, n=100 each)
 
 ## `vlm_budget_eval/` heritage
 
@@ -176,10 +176,32 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 - original (no-fallback) 의 `n_same_reward = 95` 는 stuck episode 의 0-vs-0 tie 에 dominate — addendum (with fallback) 이 거의 모든 paired comparison 을 non-trivial reward 로 강제하므로 더 rigorous 한 검증.
 - reward-delta CI 는 약 ±0.05 (binomial Wilson, 27/50 differing pair) — 작은 양의 image effect 를 완전히 배제할 수는 없지만, 그 effect 가 2 × 토큰 비용을 정당화할 만큼 크진 않다.
 
-**예측 corroborate / refute.**
+**데이터 위치.** `runs/phase2_image_blind/20260425T170047Z/trajectories.jsonl` + `runs/phase2_image_blind_comparison{,_fallback_b8}.json` + paired-comparison plot 들. 재현: `scripts/run_image_blind_ablation.py --n-tasks 100` (vllm 필요) → `scripts/analyze_image_blind.py`; addendum: `scripts/run_phase2_sweep.py --condition image_blind_fallback --budget 8 --n-tasks 100` → `scripts/analyze_image_blind.py --vanilla-run runs/phase2_hard_truncation/.../b8 --blind-run runs/phase2_image_blind_fallback/.../b8 --out-suffix _fallback_b8`.
+
+### ㉗ — Strict-threshold 성공률은 "skip options" fallback 정책에 의해 bound: 96/100 goal 이 옵션 요구 → ceiling ≈ 4/100 → 모든 Phase 2 조건에서 0–3/100 달성
+
+**Setup.** Phase 3a static-+-paired 분석, 7 개 `hard_truncation` budget cell 대상. goal text 를 옵션 모양 토큰 (size, color, fit type, explicit `option: X` 패턴) 으로 scan (`scripts/analyze_goal_options.py`). 각 Phase 2 trajectory 를 "perfect-attribute success" (reward = 1.0) vs "committed but partial" (done = True, reward < 1.0) 로 분리.
+
+**Headline (`runs/phase3_strict_gap.json`).**
+
+| B | n_committed | n_strict | n_strict_miss | option-required misses | fraction |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 100 | 0 | 100 | 96 | 0.96 |
+| 2 | 100 | 0 | 100 | 96 | 0.96 |
+| 3 | 100 | 2 | 98 | 94 | 0.96 |
+| 4 | 100 | 1 | 99 | 95 | 0.96 |
+| 8 | 100 | 2 | 98 | 94 | 0.96 |
+| 16 | 100 | 2 | 98 | 94 | 0.96 |
+| 32 | 100 | 2 | 98 | 94 | 0.96 |
+
+**모든 strict 미스의 96 % 가 옵션 필요 goal** — goal 코퍼스의 옵션 모양 토큰 통계 (96 / 100) 와 정확히 일치. 옵션 미요구 goal 은 단 **4 / 100** — 이 task 들에서만 fallback 의 "skip options" 정책이 *원리적으로* reward = 1.0 가능. 실제 strict 성공은 0–2 / 100, 즉 옵션 미요구 task 에서도 fallback 은 절반 정도만 perfect 도달 (LLM 의 ASIN 선택이 가끔 attribute match 에 실패 — 잘못된 product type, gender 등).
+
+**함의.** Phase 2 의 iteration-is-noise 결과 (㉔) 는 *loose* / *medium* 임계에만 적용. Strict 성공은 현 fallback 하에서 구조적 ceiling ≈ 4 / 100 + search-query 정밀도 50 %. **strict 성공을 4 / 100 위로 끌어올리려면 옵션 인식 정책 필요** — (a) 에이전트가 Buy Now 누르기 전에 goal 명세 옵션을 클릭하거나, (b) 결정론적 fallback 에 옵션 선택 단계를 추가해서 goal 을 읽고 attribute matching 옵션을 picking. **Phase 3b headroom 은 최대 50 ×**.
+
+**예측 corroborate / refute (누적 tally).**
 - ⑧ — *강하게 corroborated* (㉔ 경유).
 - ⑪ — *부분 corroborated* (budget hurts easy / saves hard, *prompt* 수준에서) (㉕ 경유).
-- ⑮ — 이 testbed 에서 *refuted* (cost-of-pass regime change 없음) (㉕ 경유).
+- ⑮ — *예측 budget 에서 직접 refuted* (㉕ 경유).
 - ㉒ — *강하게 corroborated* (㉖ 경유).
 
-**데이터 위치.** `runs/phase2_image_blind/20260425T170047Z/trajectories.jsonl` + `runs/phase2_image_blind_comparison.json` + paired-comparison plot. 재현: `scripts/run_image_blind_ablation.py --n-tasks 100` (vllm 필요) → `scripts/analyze_image_blind.py`.
+**데이터 위치.** `runs/phase3_goal_options.json` + `runs/phase3_strict_gap.json` + summary `.txt`. 재현: `scripts/analyze_goal_options.py` (env / LLM 불필요) → `scripts/analyze_strict_gap.py` (env / LLM 불필요). Total wall ≈ 5 s.
