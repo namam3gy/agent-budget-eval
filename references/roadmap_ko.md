@@ -62,7 +62,7 @@
   - [x] 0a-iv. upstream `setup.sh` 본문 수동 실행 (conda skip): small dataset 다운로드 (`items_shuffle_1000.json`, `items_ins_v2_1000.json`, `items_human_ins.json`), spaCy `en_core_web_sm` (`_lg`가 아님 — `goal.py`에서 `_sm`만 `spacy.load`), pyserini로 BM25 index 4종 (`indexes/`, `indexes_100/`, `indexes_1k/`, `indexes_100k/`).
   - [x] 0a-v. FastAPI bridge `scripts/webshop_server.py` (WebShop venv에서 실행) — `/info`, `/reset`, `/step`, `/close`. Image endpoint은 0c로 미룸 (`WebAgentSiteEnv` Selenium 또는 product `image_url` 추출 필요).
   - [x] 0a-vi. `requests` 기반 client `src/agent_budget_eval/env_client.py` — smoke로 `/reset`이 goal observation 반환, `/step('search[shoes]')`이 1k subset에서 39-result page 반환 확인.
-- [ ] **0b. Smoke test** — bridge를 통해 모든 action type (search, click, buy) 사용하는 5-task scripted-policy 실행.
+- [x] **0b. Smoke test** — 2026-04-25 완료. `scripts/run_scripted_smoke.py`이 buy_now > search > first-non-nav-clickable policy를 bridge 통해 실행. 5/5 episode가 `done` 도달, mean steps=3.0, mean reward=0.264, trajectory는 `runs/phase0b_smoke/<UTC>/trajectories.jsonl`. bridge가 두 action type (search[query], click[token])을 round-trip하고 non-zero reward를 emit하는 것 확인. 편의 wrapper: `scripts/start_webshop_server.sh`.
 - [ ] **0c. Env wrapper** — `src/agent_budget_eval/env.py` — HTTP client을 budget-tracking layer와 호환되는 (text obs, image obs, action space, reward, done) 인터페이스로 wrap.
 - [ ] **0d. Vanilla agent** — `src/agent_budget_eval/agents/react.py` — 단순 ReAct-style Qwen2.5-VL-7B 에이전트. step별 in/out token count.
 - [ ] **0e. Baseline run** — `scripts/run_baseline_react.py` — 100-task 평가. step별 trace + 최종 reward 기록.
@@ -140,7 +140,7 @@
 
 ## 6. 다음 단위 작업 (now-doing)
 
-→ **Phase 0b**: bridge를 통해 5-task scripted-policy 실행 — 모든 action type 사용 (`search[query]`, `click[asin]`, `click[<option>]`, `click[buy now]`). bridge가 full episode를 견디는지 확인하고, LLM 투입 전에 task당 평균 step 수와 reward 분포를 측정.
+→ **Phase 0c**: `src/agent_budget_eval/env.py`에 env wrapper. `WebShopBridgeClient`를 (text obs, image obs, action space, reward, done) 인터페이스로 wrap. `data/items_shuffle_1000.json`을 한 번 로드, observation에서 현재 ASIN 파싱 (`[SEP] B[A-Z0-9]+ [SEP]` 정규식), product `image_url`을 observation에 surface (Q6 옵션 a). `tests/`에 작은 테스트 추가.
 
 ---
 
@@ -151,3 +151,4 @@
 | 2026-04-25 | 초기 작성. 프로젝트 골격 (uv init), CLAUDE.md, project.md/_ko.md, roadmap.md/_ko.md, memory 규칙. Phase 0 미시작. |
 | 2026-04-25 | Phase 0a 시작. two-env + HTTP bridge 아키텍처 결정 (Q5). WebShop을 sibling dir에 clone; Adoptium Temurin JDK 11과 함께 Python 3.9.25 uv venv 셋업. Phase 0a를 sub-step i–vi로 확장. Image observation 전략을 open Q6로 추가. |
 | 2026-04-25 | Phase 0a 완료. upstream requirements.txt 외 7가지 dep 패치 해결 (Werkzeug<3, pydantic 1.10, setuptools<81, pip, faiss-cpu 1.7.4, spacy 3.4.4, en_core_web_sm vs lg) — `webshop_install_notes.md`에 캡처. Bridge `scripts/webshop_server.py` (FastAPI) + client `src/agent_budget_eval/env_client.py` (requests) round-trip 검증. 다음: Phase 0b. |
+| 2026-04-25 | Phase 0a setup을 idempotent reproducer `scripts/setup_webshop.sh`로 굳힘 (재실행은 no-op). Phase 0b 완료: scripted-policy `scripts/run_scripted_smoke.py`, 5/5 episode done, mean reward 0.264. 편의: `scripts/start_webshop_server.sh`. 다음: Phase 0c (env wrapper + image observation). |
