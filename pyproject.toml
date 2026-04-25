@@ -1,0 +1,37 @@
+[project]
+name = "agent-budget-eval"
+version = "0.1.0"
+description = "Cost-aware sequential decision-making for VLM agents on web/GUI tasks (WebShop primary)"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "numpy>=1.26",
+    "matplotlib>=3.8",
+    "tqdm>=4.66",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+# Pinned at-introduction-time to match vlm_budget_eval.
+# torch indexes will be resolved at uv sync time; bump the index together with
+# the host CUDA toolchain.
+model = [
+    "transformers>=4.46",
+    "accelerate>=1.0",
+    "torch>=2.6",
+    "Pillow>=10.0",
+]
+webshop = [
+    # WebShop env (princeton-nlp/WebShop). The package is installed from a Git
+    # checkout because the upstream PyPI release is older than the env code.
+    # Pin the engine in `references/project.md`.
+]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "ipykernel>=6.29",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.7,<0.12.0"]
+build-backend = "uv_build"
