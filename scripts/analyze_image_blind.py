@@ -85,6 +85,12 @@ def main() -> int:
         default=None,
         help="Phase 2d image-blind dir (default: latest under runs/phase2_image_blind/)",
     )
+    parser.add_argument(
+        "--out-suffix",
+        type=str,
+        default="",
+        help="suffix for output file names (e.g. '_fallback_b8' for the addendum)",
+    )
     args = parser.parse_args()
 
     vanilla_run = args.vanilla_run or latest_run(Path("runs/phase0e_baseline"))
@@ -158,7 +164,7 @@ def main() -> int:
         "blind_total_parse_failed_steps": parse_fail_b,
     }
 
-    out_path = Path("runs/phase2_image_blind_comparison.json")
+    out_path = Path(f"runs/phase2_image_blind_comparison{args.out_suffix}.json")
     out_path.write_text(json.dumps(summary, indent=2, default=str))
 
     fig_dir = Path("docs/figures")
@@ -182,7 +188,7 @@ def main() -> int:
     ax.set_title("Phase 2d: reward delta distribution")
     ax.grid(alpha=0.3)
     fig.tight_layout()
-    out_fig = fig_dir / "phase2_image_blind_first_divergence.png"
+    out_fig = fig_dir / f"phase2_image_blind_first_divergence{args.out_suffix}.png"
     fig.savefig(out_fig)
     plt.close(fig)
 

@@ -1,14 +1,17 @@
 """Phase 2: budget sweep for one condition × one budget.
 
-Two conditions:
-  - `budget_prompt`     — `BudgetConditionedAgent` (system prompt mentions the
-                          budget; per-turn header `[Remaining steps: K of N]`).
-  - `hard_truncation`   — vanilla `VanillaAgent` with `max_steps=B` (no prompt
-                          change). The "comparator" line on the Pareto.
+Three conditions:
+  - `budget_prompt`        — `BudgetConditionedAgent` (system prompt mentions
+                             the budget; per-turn `[Remaining steps: K of N]`).
+  - `hard_truncation`      — `VanillaAgent` with `max_steps=B` (no prompt
+                             change). The Pareto comparator.
+  - `image_blind_fallback` — `ImageBlindAgent` with fallback at `max_steps=B`.
+                             For the heritage-㉒ paired test with tighter CIs
+                             (post-advisor concern that the no-fallback
+                             image-blind run had only 7–10 successes / 100).
 
-Both wrap a deterministic forced-commit fallback (`commit_on_exhaust=True`)
-so low-B cells are not structurally 0-success — at every B the episode is
-guaranteed to have a chance to terminate at the buy_now state.
+All three wrap the deterministic forced-commit fallback
+(`commit_on_exhaust=True`) so low-B cells are not structurally 0-success.
 
 Output dir: `runs/phase2_<condition>/<UTC>_b<B>/`
   - trajectories.jsonl
@@ -29,6 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from agent_budget_eval.agents.budget_conditioned import BudgetConditionedAgent
+from agent_budget_eval.agents.image_blind import ImageBlindAgent
 from agent_budget_eval.agents.vanilla import (
     DEFAULT_MODEL,
     DEFAULT_VLLM_BASE_URL,
@@ -37,7 +41,7 @@ from agent_budget_eval.agents.vanilla import (
 from agent_budget_eval.env import WebShopEnv
 
 
-CONDITIONS = ("budget_prompt", "hard_truncation")
+CONDITIONS = ("budget_prompt", "hard_truncation", "image_blind_fallback")
 
 
 def main() -> int:
@@ -71,6 +75,14 @@ def main() -> int:
             temperature=args.temperature,
             max_steps=args.budget,
         )
+    elif args.condition == "image_blind_fallback":
+        agent = ImageBlindAgent(
+            env=env,
+            client=client,
+            model=args.model,
+            temperature=args.temperature,
+            max_steps=args.budget,
+        )
     else:
         agent = VanillaAgent(
             env=env,
@@ -86,12 +98,15 @@ def main() -> int:
     out_path = out_dir / "trajectories.jsonl"
     meta_path = out_dir / "meta.json"
 
+    AGENT_NAME_BY_COND = {
+        "budget_prompt": "budget_conditioned",
+        "hard_truncation": "vanilla",
+        "image_blind_fallback": "image_blind",
+    }
     meta = {
         "phase": "2",
         "condition": args.condition,
-        "agent": (
-            "budget_conditioned" if args.condition == "budget_prompt" else "vanilla"
-        ),
+        "agent": AGENT_NAME_BY_COND[args.condition],
         "budget": args.budget,
         "max_commit_steps": args.max_commit_steps,
         "model": args.model,
