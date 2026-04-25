@@ -54,6 +54,11 @@ model = [
     { name = "transformers" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "accelerate", marker = "extra == 'model'", specifier = ">=1.0" },
@@ -71,6 +76,9 @@ requires-dist = [
     { name = "transformers", marker = "extra == 'model'", specifier = ">=4.46" },
 ]
 provides-extras = ["model", "webshop", "dev"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9.0.3" }]
 
 [[package]]
 name = "annotated-doc"

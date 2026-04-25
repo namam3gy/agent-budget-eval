@@ -63,7 +63,7 @@ Goal: install WebShop, wrap it in our action/observation interface, run one vani
   - [x] 0a-v. FastAPI bridge `scripts/webshop_server.py` (runs in WebShop venv) — `/info`, `/reset`, `/step`, `/close`. Image endpoint deferred to 0c (need `WebAgentSiteEnv` Selenium or product `image_url` extraction).
   - [x] 0a-vi. `requests`-based client `src/agent_budget_eval/env_client.py` — smoke confirms `/reset` returns goal observation, `/step('search[shoes]')` returns 39-result page in the 1k subset.
 - [x] **0b. Smoke test** — done 2026-04-25. `scripts/run_scripted_smoke.py` runs a buy_now > search > first-non-nav-clickable policy through the bridge. 5/5 episodes reached `done`, mean steps=3.0, mean reward=0.264, trajectories at `runs/phase0b_smoke/<UTC>/trajectories.jsonl`. Confirms the bridge round-trips both action types (search[query], click[token]) and emits a non-zero reward signal. Convenience wrapper: `scripts/start_webshop_server.sh`.
-- [ ] **0c. Env wrapper** — `src/agent_budget_eval/env.py` — wraps the HTTP client into our (text obs, image obs, action space, reward, done) interface compatible with the budget-tracking layer.
+- [x] **0c. Env wrapper** — done 2026-04-25. `src/agent_budget_eval/env.py` (`WebShopEnv` + `Observation` + `StepInfo`) wraps the bridge client + the items catalog. Image URLs surface via two paths: (i) parse all ASINs out of the observation text and look them up in `items_shuffle_1000.json` (covers the multi-result search page); (ii) when no ASIN appears (product page only echoes the product name), fall back to the most recent `click[bxxx]` ASIN — env wrapper tracks `_focused_asin`. `tests/test_env.py` covers pure helpers + two bridge-required integration tests; all 6 pass. Q6 resolved with option (a) (catalog `image_url`, no Selenium).
 - [ ] **0d. Vanilla agent** — `src/agent_budget_eval/agents/react.py` — simple ReAct-style Qwen2.5-VL-7B agent. Counts in/out tokens per step.
 - [ ] **0e. Baseline run** — `scripts/run_baseline_react.py` — 100-task evaluation. Record per-step trace + final reward.
 
@@ -140,7 +140,7 @@ Goal: improve cost-of-pass via a stopping classifier or a novelty-aware policy. 
 
 ## 6. Next unit of work (now-doing)
 
-→ **Phase 0c**: env wrapper at `src/agent_budget_eval/env.py`. Wraps `WebShopBridgeClient` into our (text obs, image obs, action space, reward, done) interface. Loads `data/items_shuffle_1000.json` once, parses current ASIN out of the observation (regex on `[SEP] B[A-Z0-9]+ [SEP]`), and surfaces the product `image_url` in the observation (Q6 option a). Adds a small test in `tests/`.
+→ **Phase 0d**: vanilla ReAct-style Qwen2.5-VL-7B agent at `src/agent_budget_eval/agents/react.py`. Consumes `Observation` from `WebShopEnv`, fetches images on demand (cached), prompts the VLM with text + thumbnails, parses the action out of the response. Counts in/out tokens per step. Will run on `CUDA_VISIBLE_DEVICES=1`; honor the `max_pixels=1024*28*28` cap from `vlm_budget_eval/`.
 
 ---
 
@@ -152,3 +152,4 @@ Goal: improve cost-of-pass via a stopping classifier or a novelty-aware policy. 
 | 2026-04-25 | Phase 0a started. Decided two-env + HTTP bridge architecture (Q5). Cloned WebShop to sibling dir; set up Python 3.9.25 uv venv with Adoptium Temurin JDK 11. Phase 0a expanded into sub-steps i–vi. Image observation strategy added as open Q6. |
 | 2026-04-25 | Phase 0a complete. Resolved 7 dep-pin patches beyond upstream requirements.txt (Werkzeug<3, pydantic 1.10, setuptools<81, pip, faiss-cpu 1.7.4, spacy 3.4.4, en_core_web_sm vs lg) — captured in `webshop_install_notes.md`. Bridge `scripts/webshop_server.py` (FastAPI) + client `src/agent_budget_eval/env_client.py` (requests) round-trip verified. Next: Phase 0b. |
 | 2026-04-25 | Phase 0a setup hardened into an idempotent reproducer at `scripts/setup_webshop.sh` (re-run is no-op). Phase 0b done: scripted-policy `scripts/run_scripted_smoke.py`, 5/5 episodes done, mean reward 0.264. Convenience: `scripts/start_webshop_server.sh`. Next: Phase 0c (env wrapper + image observation). |
+| 2026-04-25 | Phase 0c done: `src/agent_budget_eval/env.py` (`WebShopEnv`/`Observation`/`StepInfo`), image URL surfacing via text-ASIN parsing with `_focused_asin` fallback for product pages. 6/6 tests pass (4 pure + 2 bridge-required). Q6 resolved (option a). Next: Phase 0d (vanilla VLM agent). |
