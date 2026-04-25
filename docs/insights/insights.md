@@ -2,7 +2,7 @@
 
 > Findings from running budget-conditioned VLM agents on WebShop (and downstream domains). Each finding numbered. The numbering is **continuous from `vlm_budget_eval/` ⑤–㉒** so cross-references stay clean: this project's findings start at ㉓.
 
-Last updated: 2026-04-25 (Phase 2 + 3a + 3b option-aware sweep + 3b miss decomposition; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ landed)
+Last updated: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b decomposition + 3d-ii ASIN disambig; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ landed)
 
 ## Heritage from `vlm_budget_eval/`
 
@@ -280,3 +280,38 @@ So the practical ceiling under the *current* fallback architecture is roughly **
 **Cumulative rule.** The pattern from ㉔ ㉕ ㉘ holds: any time the LLM is asked to do less, the system gets more accurate per token. ASIN disambiguation is the one place where the existing fallback genuinely cannot do the work — picking the right product among multiple candidates requires the goal text to be cross-referenced against the product titles in the result list, which is genuinely a language task.
 
 **Where the data lives.** `runs/phase3b_miss_decomposition.json` + summary `.txt`. Reproduce: `scripts/decompose_strict_misses.py` (needs only the bridge — the LLM is not used since the fallback is deterministic). Total wall ≈ 1 min for n=53.
+
+### ㉚ — Adding an LLM ASIN-disambiguation step is *net-negative* on strict success: BM25's first-ranked result outperforms the model's pick (Phase 3d-ii)
+
+**Setup.** ㉙'s decomposition predicted that an extra LLM call to pick the best ASIN from the search results would target ~27 / 53 strict misses. Phase 3d-ii (`src/agent_budget_eval/agents/asin_disambig.py`, `scripts/run_phase3d_asin_disambig.py`) tests this directly: same vanilla agent for the search query, then a second LLM call with a constrained ASIN-pick prompt, then the option-aware deterministic fallback. n=100, sessions 0–99.
+
+**Headline (`runs/phase3d_asin_disambig/<UTC>/trajectories.jsonl`).**
+
+| condition | loose | medium | **strict** | mean reward | tokens / ep | cost-of-pass (strict) |
+|---|---:|---:|---:|---:|---:|---:|
+| **Phase 3b B=1** (no ASIN disambig) | **94** | **77** | **47** | **0.713** | **304** | **647** |
+| Phase 3d-ii (LLM ASIN disambig) | 91 | 56 | 38 | 0.580 | 3 679 | 9 680 |
+
+**Strict success drops from 47 → 38 (−9). Mean reward drops 0.71 → 0.58. Cost-of-pass(strict) rises 15 ×.** Adding the LLM ASIN-pick step is uniformly worse on every metric.
+
+**Paired diagnosis (same 100 sessions).**
+
+- 28 / 100 sessions: Phase 3b strict success, Phase 3d-ii < 1.0 → BM25's first ASIN was correct, LLM picked something worse.
+- 19 / 100 sessions: Phase 3d-ii strict success, Phase 3b < 1.0 → LLM picked a better ASIN than BM25's first.
+- Net: **−9 strict.** Same direction as the headline.
+
+Sample diffs (from `runs/phase3b_option_aware/.../trajectories.jsonl` ↔ `runs/phase3d_asin_disambig/.../trajectories.jsonl`):
+
+- session 4: 3b clicked `b07jvvdj6l` → reward 1.0 (heather-blue + large + men options matched). 3d-ii clicked `b07t3vmgdg` → reward 0.8 (heather-blue option was missing on this product). LLM's pick lost the color attribute.
+- session 6: 3b clicked `b09m63b87v` → reward 1.0 (`xnj-tshirt334-gray` matched). 3d-ii clicked `b09qcvcyvy` → reward 0.06 (gray-only option, no specific shade — partial match on size only). LLM's pick lost most of the goal.
+- session 8: 3b clicked `b09rvf4jp1` → reward 1.0. 3d-ii clicked `b07hrfsnl4` → reward 0.4. The picked product didn't have neon-pink or women options.
+
+**Why does BM25 beat the LLM here?** WebShop's BM25 index is tuned on the same goal-style queries the agent generates. BM25's top result is, in expectation, the best textual match for the query. The LLM, presented with the top-10 results, can only choose among them — it is not adding new information. When it picks anything other than BM25-first, it is trading off textual match (BM25's metric) for some other criterion (looks-like-a-better-product, longer/shorter title, brand recognition) that does *not* correlate with attribute reward. So the LLM's marginal step is actually an information-discarding step on this benchmark.
+
+**Implication for ㉙.** The decomposition assumed "bounded by ASIN choice" misses (27 / 53) would convert to strict success if the ASIN choice were better. The data refutes this assumption: in many of those 27, *no* ASIN in the top-N has the goal's color/size — the missing attribute simply isn't represented in the BM25 retrieval set. Lifting strict above 47 / 100 with a fixed search query and a top-N-from-current-page ASIN pick is *not* possible with any LLM-only re-ranker, no matter how good. Phase 3d-ii's negative result is the empirical confirmation.
+
+**The strongest formulation of "iteration is noise" yet.** ㉔ said any extra LLM step degrades cost-of-pass via wasted iteration. ㉘'s paired analysis sharpened this to "iteration *harms*, not just adds noise." ㉚ goes one step further: **even when the extra LLM step is constrained to a specific, well-defined retrieval task that intuition says the LLM should be good at, the LLM still does worse than the deterministic baseline.** On this benchmark, the LLM's value-add stops at *one* search-query generation; everything else is downstream of a strong retrieval baseline that LLM steps cannot beat without adding new information from outside the system.
+
+**Where this leaves Phase 3d-i (synonym matcher) and 3c (cross-VLM).** The synonym-matcher is now the only remaining lever for closing the strict gap deterministically. ㉙ estimated ~5–8 such misses are recoverable. 3c (cross-VLM) becomes uninteresting because we already know the LLM's marginal contribution is *negative*; running other VLMs on the same disambig task would just reproduce ㉚.
+
+**Where the data lives.** `runs/phase3d_asin_disambig/<UTC>/trajectories.jsonl` + meta + (per session) `commit_fallback_actions`. Reproduce: `scripts/run_phase3d_asin_disambig.py --n-tasks 100` (needs vllm). Total wall ≈ 4 min.

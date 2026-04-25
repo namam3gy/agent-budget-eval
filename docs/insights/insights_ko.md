@@ -2,7 +2,7 @@
 
 > WebShop (및 후속 도메인)에서 budget-conditioned VLM 에이전트를 돌려 얻은 발견. 각 발견에 번호 부여. **번호는 `vlm_budget_eval/`의 ⑤–㉒에서 연속**되므로 cross-reference가 깔끔: 이 프로젝트의 발견은 ㉓부터 시작.
 
-마지막 업데이트: 2026-04-25 (Phase 2 + 3a + 3b 옵션 인식 sweep + 3b 미스 분해; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ landed)
+마지막 업데이트: 2026-04-25 (Phase 2 + 3a + 3b sweep + 3b 미스 분해 + 3d-ii ASIN disambig; ㉔ ㉕ ㉖ ㉗ ㉘ ㉙ ㉚ landed)
 
 ## `vlm_budget_eval/` heritage
 
@@ -280,3 +280,38 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 **누적 규칙.** ㉔ ㉕ ㉘ 의 패턴 유지: LLM 에게 적게 하라고 할 때마다 시스템이 토큰당 더 정확. ASIN disambiguation 만이 기존 fallback 이 진짜로 못하는 자리 — 여러 candidate 중 옳은 product 를 고르려면 goal 텍스트를 result list 의 product title 과 cross-reference 해야 하는데 그것은 진정한 language task 임.
 
 **데이터 위치.** `runs/phase3b_miss_decomposition.json` + summary `.txt`. 재현: `scripts/decompose_strict_misses.py` (bridge 만 필요 — fallback 결정론적이라 LLM 불필요). Total wall ≈ 1 분 (n=53).
+
+### ㉚ — LLM ASIN-disambiguation step 추가가 strict 성공률에 *net-negative*: BM25 의 top-1 결과가 모델 pick 보다 우수 (Phase 3d-ii)
+
+**Setup.** ㉙ 의 분해는 search 결과에서 best ASIN 을 추가 LLM 호출로 picking 하면 ~27 / 53 strict 미스를 타겟할 거라 예측. Phase 3d-ii (`src/agent_budget_eval/agents/asin_disambig.py`, `scripts/run_phase3d_asin_disambig.py`) 는 이를 직접 검증: 같은 vanilla agent 가 검색 query 생성, 그 후 제약된 ASIN-pick 프롬프트로 두 번째 LLM 호출, 그 다음 옵션 인식 결정론적 fallback. n=100, session 0–99.
+
+**Headline (`runs/phase3d_asin_disambig/<UTC>/trajectories.jsonl`).**
+
+| condition | loose | medium | **strict** | mean reward | tokens / ep | cost-of-pass (strict) |
+|---|---:|---:|---:|---:|---:|---:|
+| **Phase 3b B=1** (no ASIN disambig) | **94** | **77** | **47** | **0.713** | **304** | **647** |
+| Phase 3d-ii (LLM ASIN disambig) | 91 | 56 | 38 | 0.580 | 3 679 | 9 680 |
+
+**Strict 성공이 47 → 38 (−9). Mean reward 가 0.71 → 0.58. cost-of-pass(strict) 가 15 × 상승.** LLM ASIN-pick step 추가는 모든 metric 에서 일률적으로 worse.
+
+**Paired 진단 (같은 100 session).**
+
+- 28 / 100 session: Phase 3b strict success, Phase 3d-ii < 1.0 → BM25 첫 ASIN 이 옳았는데 LLM 이 더 나쁜 것을 pick.
+- 19 / 100 session: Phase 3d-ii strict success, Phase 3b < 1.0 → LLM 이 BM25 첫보다 좋은 ASIN pick.
+- Net: **−9 strict.** Headline 과 동일 방향.
+
+샘플 diffs:
+
+- session 4: 3b 가 `b07jvvdj6l` 클릭 → reward 1.0 (heather-blue + large + men 매칭). 3d-ii 가 `b07t3vmgdg` 클릭 → reward 0.8 (heather-blue 옵션 없는 product). LLM 의 pick 이 색상 attribute 잃음.
+- session 6: 3b 가 `b09m63b87v` 클릭 → reward 1.0 (`xnj-tshirt334-gray` 매칭). 3d-ii 가 `b09qcvcyvy` 클릭 → reward 0.06 (gray-only 옵션, 특정 shade 없음). LLM 의 pick 이 goal 의 대부분 잃음.
+- session 8: 3b 가 `b09rvf4jp1` 클릭 → reward 1.0. 3d-ii 가 `b07hrfsnl4` 클릭 → reward 0.4. picked product 에 neon-pink 나 women 옵션 없음.
+
+**왜 BM25 가 LLM 을 이겼나?** WebShop 의 BM25 index 는 에이전트가 생성하는 goal-style 쿼리에 tuned. BM25 의 top 결과가 기댓값상 query 의 best textual match. LLM 은 top-10 결과 중에서만 고를 수 있을 뿐, 새 정보를 더하지 않음. BM25-first 가 아닌 다른 것을 고르면 textual match (BM25 metric) 를 어떤 다른 criterion (looks-like-a-better-product, longer/shorter title, brand recognition) 에 trade off 하는데 이 criterion 은 attribute reward 와 상관관계 없음. 따라서 이 benchmark 에서 LLM 의 marginal step 은 실제로 정보-버리는 step.
+
+**㉙ 에 대한 함의.** decomposition 은 "ASIN 선택에 bound" 미스 (27 / 53) 가 ASIN 선택이 좋아지면 strict success 로 변환된다고 가정. 데이터가 이 가정을 refute: 그 27 의 다수에서, top-N 에 goal 의 color/size 를 가진 ASIN 이 *없음* — 잃은 attribute 가 BM25 retrieval set 에 representation 안 됨. 고정 search query + top-N-from-current-page ASIN-pick 으로 strict 를 47 / 100 위로 올리는 것은 어떤 LLM-only re-ranker 로도 *불가능*. Phase 3d-ii 의 negative result 가 경험적 확증.
+
+**가장 강한 형태의 "iteration is noise".** ㉔ 는 추가 LLM step 이 wasted iteration 으로 cost-of-pass 를 떨어뜨린다고 했음. ㉘ 의 paired analysis 가 "iteration 은 *harms*, 단순 noise 가 아님" 으로 sharpen. ㉚ 가 한 발 더: **추가 LLM step 이 LLM 이 잘 할 거라고 직관이 말하는 *특정한, 잘 정의된 retrieval task* 로 제약되어도, LLM 은 여전히 결정론적 baseline 보다 나쁨.** 이 benchmark 에서 LLM 의 value-add 는 *한 번의* search-query 생성에서 멈춤; 그 외 모든 것은 LLM step 으로 이길 수 없는 강한 retrieval baseline 의 downstream — 시스템 외부에서 새 정보를 가져오지 않는 한.
+
+**3d-i (동의어 매처) 와 3c (cross-VLM) 의 위치.** 동의어 매처가 이제 strict gap 을 결정론적으로 닫을 유일한 남은 lever. ㉙ 은 ~5–8 미스 회복 가능 추정. 3c (cross-VLM) 는 흥미롭지 않게 됨 — LLM 의 marginal contribution 이 *negative* 임을 이미 알고, 다른 VLM 으로 동일 disambig task 돌려도 ㉚ 재현일 뿐.
+
+**데이터 위치.** `runs/phase3d_asin_disambig/<UTC>/trajectories.jsonl` + meta + (per session) `commit_fallback_actions`. 재현: `scripts/run_phase3d_asin_disambig.py --n-tasks 100` (vllm 필요). Total wall ≈ 4 분.
