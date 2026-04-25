@@ -52,7 +52,7 @@ The extreme version: on the loose-zi-known cohort the **oracle gets 22× the rew
 
 **Where the data lives.** `runs/phase0e_baseline/20260425T141316Z/{trajectories,sufficiency,oracle_meta,oracle_summary}.{jsonl,json}` plus the three plots in the same directory. Reproduce: `scripts/run_vanilla_baseline.py --n-tasks 100` (needs vllm) → `scripts/run_sufficiency_oracle.py runs/phase0e_baseline/<UTC>` (needs only the bridge) → `scripts/analyze_phase1_oracle.py runs/phase0e_baseline/<UTC>`. Total wall ≈ 7.6 + 7.7 min.
 
-### ㉔ — A deterministic forced-commit fallback collapses cost-of-pass by ~1000× (323 540 → 323 tokens / loose-success at B=1)
+### ㉔ — One LLM call (search-query generation) + a deterministic stopping rule sits on the Pareto frontier; iteration adds nothing on this benchmark
 
 **Setup.** Phase 2 sweep (n=100, sessions 0–99), two conditions × six step budgets B ∈ {1, 2, 4, 8, 16, 32}. Both conditions wrap the same forced-commit fallback (`oracle.forced_commit_action`, `commit_on_exhaust=True`) so when the agent's budget runs out, a deterministic `buy_now > search > first_asin > first_non_nav` policy takes over with **zero LLM cost**. Cost-of-pass numerator counts only agent-turn tokens; fallback steps are free in this metric.
 
@@ -66,13 +66,21 @@ The extreme version: on the loose-zi-known cohort the **oracle gets 22× the rew
 | budget_prompt | 32 | 57 405 | 0.95 | 60 427 |
 | hard_truncation | 32 | 48 113 | 0.91 | 52 871 |
 
-**B=1 hard_truncation buys 94 % loose success at 323 tokens / success — three orders of magnitude below the Phase 0e baseline.** The Phase 1 ㉓ analysis estimated a "theoretical floor" of ≈9 k tokens by extrapolating from agent token counts at the sufficiency point; the actual Pareto-optimal cell is **30 × cheaper than that estimate**, because at B=1 the agent contributes a single search query (~300 tokens) and the deterministic policy finishes the episode for free.
+**B=1 hard_truncation buys 94 % loose success at 323 tokens / success — three orders of magnitude below the Phase 0e baseline.** But the bulk of that "1000 ×" credit goes to the deterministic fallback, not to the LLM. Decomposing:
+
+| policy | LLM calls / episode | tokens / episode | loose success | cost-of-pass |
+|---|---:|---:|---:|---:|
+| Phase 1 oracle k=0 (no LLM at all) | 0 | 0 | 70 / 100 | 0 |
+| **B=1 hard_truncation (one LLM call)** | 1 | 304 | 94 / 100 | **323** |
+| Phase 0e vanilla (15 LLM calls) | 14 (mean) | 22 648 | 7 / 100 | 323 540 |
+
+The LLM's *marginal* contribution is **24 successes for ~30 k extra tokens — about 1.25 k tokens per marginal success.** That marginal value is the search-query generation: the deterministic `extract_search_query` (≤ 4 content words from the goal) gets only 70 / 100 loose, while the LLM-generated full query at B=1 reaches 94 / 100. **The Phase 1 ㉓ "theoretical floor" of ≈9 k tokens was a 30 × overestimate** because it assumed agent tokens scaled with steps; in practice one LLM call is ~300 tokens.
 
 **Plots:**
 - [`phase2_pareto.png`](../figures/phase2_pareto.png) — cost-of-pass (loose) vs success rate, both conditions overlaid. Lower-left is better.
 - [`phase2_tokens_vs_budget.png`](../figures/phase2_tokens_vs_budget.png) — tokens-per-episode rises near-linearly with B.
 
-**Interpretation.** Heritage ⑧ in its strongest form: the LLM is overwhelmingly the bottleneck. A single LLM call to *generate the search query* + a no-LLM stopping rule recovers > 99 % of the project's compute spend. Future agent designs on this benchmark should treat the search-query generation as the *only* place the LLM pays its way, and stopping as a separable cheap classifier.
+**Interpretation.** Heritage ⑧ in its strongest form: **iteration adds nothing**. The LLM's value-add is concentrated in the very first action — choosing what to search for — and the rest of the trajectory is better handled by a no-LLM deterministic policy. Phase 0e burned 22 k tokens / episode on a 15-step budget that, in retrospect, was redirecting almost every step into the option-loop wasting pattern. The right paper-grade headline is *not* "fallback is 1000 × cheaper than the baseline" but **"on this benchmark, the agent loop is the wrong abstraction; one LLM-generated search + a deterministic stopper is on the Pareto frontier."**
 
 **Caveat.** The fallback's reward depends on the BM25 quality of the agent's search query. The deterministic oracle's keyword extraction (≤ 4 content words from the goal) gets only 70 / 100 zi-known at the loose threshold (Phase 1 ㉓); the LLM-generated query at B=1 reaches 94–95 / 100. So part of the "1000 × improvement" credit goes to the LLM as a *better search-query generator than `extract_search_query`*, not to the fallback alone.
 
@@ -80,18 +88,19 @@ The extreme version: on the loose-zi-known cohort the **oracle gets 22× the rew
 
 ### ㉕ — Budget hurts uniformly: cost-of-pass rises near-exponentially with B for both conditions (heritage ⑪ confirmed at the cohort × prompt level; ⑮ refuted)
 
-**Setup.** Same Phase 2 sweep. Cost-of-pass at the loose threshold:
+**Setup.** Phase 2 sweep B ∈ {1, 2, 3, 4, 8, 16, 32}. The B=3 cell was added in the addendum (advisor revision) to test heritage ⑮ "anti-calibration flip at b=3" *at the predicted point* rather than inferring from a smooth curve through the surrounding budgets. Cost-of-pass at the loose threshold:
 
 | B | budget_prompt | hard_truncation |
 |---:|---:|---:|
 | 1 | 417 | 323 |
 | 2 | 4 040 | 3 973 |
+| **3** | **6 209** | **5 834** |
 | 4 | 8 030 | 7 346 |
 | 8 | 16 566 | 14 232 |
 | 16 | 30 383 | 26 979 |
 | 32 | 60 427 | 52 871 |
 
-**Each B doubling roughly doubles cost-of-pass** while loose success rate stays in the 90–97 % band. There is no regime change — cost-of-pass is a smooth, monotonic function of B.
+**Each B doubling roughly doubles cost-of-pass** while loose success rate stays in the 90–97 % band. **B=3 sits cleanly between B=2 and B=4** with no anomaly: cost-of-pass 5 834–6 209 (interpolates the trend); loose success 93–94 % (in band); medium success 46–57 % (in band). Cost-of-pass is a smooth, monotonic function of B with **no regime change at b=3 or anywhere else in the sweep**.
 
 **Cohort split** (`runs/phase2_cohort_summary.json`, [`phase2_cohort_reward_vs_budget.png`](../figures/phase2_cohort_reward_vs_budget.png)). Sessions are split by Phase 1 sufficiency label (zi-known: loose-suff = 0; n=70; zi-unknown: n=30):
 
@@ -102,7 +111,7 @@ The extreme version: on the loose-zi-known cohort the **oracle gets 22× the rew
 
 The budget prompt **hurts the easy cohort by 0.036 and helps the hard cohort by 0.024**. This is heritage ⑪ ("budget hurts easy / saves hard") landing as predicted but at the *prompt* level: telling the agent it has a fixed budget makes it commit faster, which is bad if the agent would otherwise have eventually picked a better product (zi-known) and good if the agent would otherwise have spiralled into the option-loop (zi-unknown).
 
-**⑮ "anti-calibration flip at b=3" — refuted.** No regime change is visible in the cost-of-pass curve, the success-rate curve, or per-cohort reward curves. Cost-of-pass scales smoothly across B ∈ {1, 2, 4, 8, 16, 32}. The flip predicted from `vlm_budget_eval` single-image MCQ does not generalise to this WebShop agent setup — most likely because the deterministic fallback dominates the agent's late-step behaviour.
+**⑮ "anti-calibration flip at b=3" — refuted at the predicted budget.** B=3 was tested directly (after the surrounding sweep flagged a smooth curve) and lands without anomaly between B=2 and B=4 on every metric. The flip predicted from `vlm_budget_eval` single-image MCQ does not generalise to this WebShop agent setup — most likely because the deterministic fallback dominates the agent's late-step behaviour, leaving no regime in which the agent's calibration choice would matter.
 
 **Self-commit pattern** (`runs/phase2_consolidated.json`):
 
@@ -123,38 +132,49 @@ The budget prompt **hurts the easy cohort by 0.036 and helps the hard cohort by 
 
 **Interpretation.** "Budget hurts" is the dominant story on this testbed: with a deterministic stopping policy already on hand, every extra LLM step the agent is allowed translates almost monotonically into wasted tokens with no commensurate accuracy gain. **The cheapest-yet-correct cell is also the simplest: B=1 + fallback.**
 
-### ㉖ — Image-blind ablation: removing all `image_url` blocks does not change reward distribution and slightly *improves* cost-of-pass (heritage ㉒ confirmed)
+### ㉖ — Image-blind ablation: visual modality is operationally low-information on WebShop — token cost halves, paired reward delta is statistically indistinguishable from zero (heritage ㉒ confirmed)
 
-**Setup.** `ImageBlindAgent` is the vanilla agent with `image_url` blocks stripped from each user message. Run with the Phase 0e config (n=100, max_steps=15, no fallback, sessions 0–99) for paired comparison.
+**Setup.** Two paired comparisons:
 
-**Headline (`runs/phase2_image_blind_comparison.json`).**
+1. **Original (no fallback)**: `ImageBlindAgent` matched to Phase 0e (max_steps=15, no `commit_on_exhaust`, sessions 0–99).
+2. **Addendum (with fallback)**: `image_blind_fallback` at B=8 — `ImageBlindAgent` with `commit_on_exhaust=True` — paired with `hard_truncation` B=8. Added per advisor concern that the no-fallback condition had only 7–10 successes / 100, so 95 / 100 "same reward" is dominated by sessions that scored 0 in both conditions and the small reward deltas have wide CIs.
 
-| metric | value |
-|---|---:|
-| paired sessions | 100 |
-| n_same_reward | 95 / 100 |
-| n_blind_better | 4 / 100 |
-| n_vanilla_better | 1 / 100 |
-| reward delta mean (blind − vanilla) | **+0.0089** |
-| first-divergence step (median) | 0 |
-| action-sequence Jaccard (mean) | 0.273 |
-| ASIN Jaccard (mean) | 0.370 |
-| total parse-failed steps | 0 vs 0 |
+**Paired comparison (`runs/phase2_image_blind_comparison{,_fallback_b8}.json`).**
+
+| metric | original (no fallback) | addendum (with fallback) |
+|---|---:|---:|
+| paired sessions | 100 | 100 |
+| n_same_reward | 95 | 50 |
+| n_blind_better | 4 | 23 |
+| n_vanilla_better | 1 | 27 |
+| reward delta mean (blind − vanilla) | +0.0089 | **−0.0255** |
+| first-divergence step (median) | 0 | 1 |
+| same-first-action rate | 0.46 | 0.95 |
+| action-sequence Jaccard (mean) | 0.27 | 0.44 |
+| ASIN Jaccard (mean) | 0.37 | 0.40 |
+
+**The two paired tests bracket zero**: image-blind comes out +0.009 better in the no-fallback run and −0.026 worse in the fallback run. With 50 / 100 sessions tied (fallback) and 27 / 23 split among the rest (binomial sign test p ≈ 0.6), the reward delta is **statistically indistinguishable from zero**. Visual modality contributes within ±0.03 of mean reward on a 0–1 scale.
+
+**Token cost (mechanical):**
 
 | condition | tokens / ep | loose success | cost-of-pass (loose) |
 |---|---:|---:|---:|
-| Phase 0e vanilla (with images) | 22 648 | 7 / 100 | **323 540** |
-| Image-blind | 11 095 | 10 / 100 | **110 950** |
+| Phase 0e vanilla (no fallback) | 22 648 | 7 | 323 540 |
+| Image-blind (no fallback) | 11 095 | 10 | 110 950 |
+| hard_truncation B=8 (fallback) | 12 809 | 90 | 14 232 |
+| image_blind_fallback B=8 | **5 840** | 94 | **6 213** |
 
-**Stripping images halves the per-episode token cost and slightly raises loose success — net cost-of-pass improvement ≈ 3 ×.** Yet the action sequence diverges at *median step 0* (the agent's very first action is different in half the paired tasks) and the ASIN-overlap Jaccard is only 0.37. So the agent *does* condition on images for the immediate action choice — they just don't carry information that translates into reward outcomes on this benchmark.
+**Image-blind halves the token cost at the same B** — `mm-processor` counts image tokens under `prompt_tokens`, so stripping the `image_url` blocks deletes those tokens directly. With the success rate indistinguishable, image-blind is **Pareto-better on cost-of-pass at every B that has paired data** (the no-fallback config gives a noisy ~3 × edge dominated by stuck episodes; the fallback config gives a more reliable ~2 × edge that survives the sign-test scrutiny).
 
-**Plot:** [`phase2_image_blind_first_divergence.png`](../figures/phase2_image_blind_first_divergence.png) — left: first-divergence step distribution (mass at 0); right: reward delta (mass at 0).
+**Action-side observation.** With the deterministic fallback the same-first-action rate jumps from 0.46 to 0.95 — the safety net narrows the agent's first-action distribution to the search query, where image input has marginal effect anyway. The remaining divergence (Jaccard 0.44) lives in the option-click portion of the trajectory, which the fallback doesn't engage.
 
-**Interpretation.** Heritage ㉒ ("vanilla abstention is image-content blind") was about no-abstain conditions on a single-image MCQ; the WebShop translation is "image content does not move final reward, but it does move which option text the model latches onto when reading the page". This is the strongest possible support for ㉒ in a no-abstain setting: **the visual modality is operationally noise on this benchmark for vanilla Qwen2.5-VL-7B**. A text-only LLM should match this agent's reward distribution at half the cost.
+**Plots:** [`phase2_image_blind_first_divergence.png`](../figures/phase2_image_blind_first_divergence.png) (no-fallback), [`phase2_image_blind_first_divergence_fallback_b8.png`](../figures/phase2_image_blind_first_divergence_fallback_b8.png) (fallback addendum).
+
+**Interpretation.** Heritage ㉒ ("vanilla abstention is image-content blind") was about a no-abstain single-image MCQ; the WebShop translation is "the image input does not carry information that moves final reward". This is **strong support in the no-abstain setting**: the agent *uses* the image to choose individual actions (action-sequence Jaccard < 0.5), but the actions chosen with images and without images yield the *same reward distribution*. **A text-only LLM should match this agent's reward distribution at half the cost.**
 
 **Caveats.**
-- The per-episode token saving (22 k → 11 k) is the cost of the *image tokens*, which `mm-processor` counts under `prompt_tokens`. So removing images directly cuts those tokens.
-- `vanilla` config (no fallback) has 7–10 / 100 done — most episodes get stuck in the option-loop and contribute identical "reward 0" per session, dominating the "n_same_reward = 95" stat. A version with fallback would amplify the small reward deltas; we leave that to Phase 3 if it becomes interesting.
+- `n_same_reward = 95` in the original (no-fallback) run is dominated by 0-vs-0 ties on stuck episodes — the addendum (with fallback) is the more rigorous test of the claim because it forces nearly every paired comparison to have a non-trivial reward.
+- The reward-delta CI is roughly ±0.05 (binomial Wilson on 27/50 differing pairs) — we cannot rule out a small positive image effect, just one big enough to justify the 2 × token cost.
 
 **Predictions corroborated / refuted.**
 - ⑧ — *strongly corroborated* via ㉔.

@@ -52,7 +52,7 @@ Extreme 버전: loose-zi-known cohort에서 **oracle은 22배의 reward를 ~2–
 
 **데이터 위치.** `runs/phase0e_baseline/20260425T141316Z/{trajectories,sufficiency,oracle_meta,oracle_summary}.{jsonl,json}` + 같은 디렉토리의 plot 3개. 재현: `scripts/run_vanilla_baseline.py --n-tasks 100` (vllm 필요) → `scripts/run_sufficiency_oracle.py runs/phase0e_baseline/<UTC>` (bridge만 필요) → `scripts/analyze_phase1_oracle.py runs/phase0e_baseline/<UTC>`. Total wall ≈ 7.6 + 7.7 분.
 
-### ㉔ — 결정론적 강제 커밋 fallback이 cost-of-pass 를 ~1000× 떨어뜨림 (B=1 에서 323 540 → 323 토큰 / loose-success)
+### ㉔ — 단 한 번의 LLM 호출 (search-query 생성) + 결정론적 stopping rule 이 Pareto 경계에 위치; 반복 (iteration) 은 이 benchmark 에서 가치를 추가하지 않음
 
 **Setup.** Phase 2 sweep (n=100, session 0–99), 두 조건 × 6 step budget B ∈ {1, 2, 4, 8, 16, 32}. 두 조건 모두 같은 강제 커밋 fallback(`oracle.forced_commit_action`, `commit_on_exhaust=True`)을 wrap — 에이전트의 예산이 소진되면 결정론적 `buy_now > search > first_asin > first_non_nav` 정책이 **0 LLM 비용**으로 마무리. cost-of-pass 분자는 에이전트 턴의 토큰만 셈; fallback step은 이 metric 에서 공짜.
 
@@ -66,13 +66,21 @@ Extreme 버전: loose-zi-known cohort에서 **oracle은 22배의 reward를 ~2–
 | budget_prompt | 32 | 57 405 | 0.95 | 60 427 |
 | hard_truncation | 32 | 48 113 | 0.91 | 52 871 |
 
-**B=1 hard_truncation 은 success 당 323 토큰으로 94 % loose 성공을 산다 — Phase 0e baseline 대비 3 자릿수 절감.** Phase 1 ㉓ 분석에서 sufficiency point 의 토큰 카운트로 추정한 "이론적 floor ≈ 9k" 보다 **30 × 더 싸게** 나오는 이유는 B=1 에서 에이전트가 단 한 번의 search query (~300 토큰) 만 기여하고 나머지를 결정론적 정책이 공짜로 끝내기 때문.
+**B=1 hard_truncation 은 success 당 323 토큰으로 94 % loose 성공 — Phase 0e baseline 대비 3 자릿수 절감.** 그러나 그 "1000 ×" 의 credit 의 대부분은 LLM 이 아닌 결정론적 fallback 에 돌아감. 분해해 보면:
+
+| policy | LLM calls / episode | tokens / episode | loose success | cost-of-pass |
+|---|---:|---:|---:|---:|
+| Phase 1 oracle k=0 (LLM 0회) | 0 | 0 | 70 / 100 | 0 |
+| **B=1 hard_truncation (LLM 1회)** | 1 | 304 | 94 / 100 | **323** |
+| Phase 0e vanilla (LLM 15회) | 14 (mean) | 22 648 | 7 / 100 | 323 540 |
+
+LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가 — marginal-success 당 ~1.25 k 토큰**. 이 marginal value 가 search-query 생성: 결정론적 `extract_search_query` (goal 에서 ≤ 4 content word) 는 70 / 100 loose, B=1 의 LLM-generated full query 는 94 / 100. **Phase 1 ㉓ 의 "이론적 floor ≈ 9 k 토큰" 은 30 × overestimate** 였음 — 실제 한 번의 LLM 호출은 ~300 토큰.
 
 **Plots:**
 - [`phase2_pareto.png`](../figures/phase2_pareto.png) — cost vs success, 두 조건 overlaid. 왼쪽 아래일수록 좋음.
 - [`phase2_tokens_vs_budget.png`](../figures/phase2_tokens_vs_budget.png) — episode 당 토큰 수가 B에 거의 선형으로 증가.
 
-**해석.** Heritage ⑧ 의 가장 강한 형태: LLM 이 압도적으로 bottleneck. *search query 한 번 생성* + LLM 없는 stopping rule 만으로 프로젝트 compute 비용의 99 % 이상을 회수한다. 이 testbed 의 향후 에이전트 설계는 LLM 의 가치 — search query 생성 — 에 집중하고 stopping 은 분리된 cheap classifier 로 다뤄야 한다.
+**해석.** Heritage ⑧ 의 가장 강한 형태: **iteration 은 가치를 추가하지 않음**. LLM 의 value-add 는 첫 action — 무엇을 검색할지 — 에 집중되어 있고, trajectory 의 나머지는 LLM 없는 결정론적 정책이 더 잘 처리. Phase 0e 가 14-step 예산을 다 태운 22 k 토큰 / episode 는 거의 모든 step 을 option-loop 낭비 패턴으로 redirect 한 셈. paper-grade 헤드라인은 "fallback 이 baseline 의 1000 × 더 싸다" 가 아니라 **"이 benchmark 에서 agent loop 자체가 잘못된 추상화 — LLM 생성 검색 한 번 + 결정론적 stopper 가 Pareto 경계"** 가 맞음.
 
 **Caveat.** Fallback 의 reward 는 에이전트 search query 의 BM25 품질에 의존. 결정론적 oracle 의 keyword 추출 (goal 에서 ≤ 4 content words) 은 loose 임계 zi-known 70 / 100 (Phase 1 ㉓); B=1 의 LLM-generated query 는 94–95 / 100. 즉 "1000 × 개선" 의 일부는 LLM 이 *`extract_search_query` 보다 나은 search-query generator* 라는 점에서 오는 것이지, fallback 단독이 아님.
 
@@ -80,18 +88,19 @@ Extreme 버전: loose-zi-known cohort에서 **oracle은 22배의 reward를 ~2–
 
 ### ㉕ — 예산은 일률적으로 손해: cost-of-pass 가 B 에 따라 거의 지수적으로 증가 (heritage ⑪ 은 cohort × prompt level 에서 확인; ⑮ refuted)
 
-**Setup.** 같은 Phase 2 sweep. loose 임계 cost-of-pass:
+**Setup.** Phase 2 sweep B ∈ {1, 2, 3, 4, 8, 16, 32}. B=3 셀은 addendum (advisor revision) 에서 추가 — heritage ⑮ "anti-calibration flip at b=3" 을 *예측 지점에서 직접* 검증하기 위해 (주변 budget 의 매끈한 곡선만 보고 추론하지 않고). loose 임계 cost-of-pass:
 
 | B | budget_prompt | hard_truncation |
 |---:|---:|---:|
 | 1 | 417 | 323 |
 | 2 | 4 040 | 3 973 |
+| **3** | **6 209** | **5 834** |
 | 4 | 8 030 | 7 346 |
 | 8 | 16 566 | 14 232 |
 | 16 | 30 383 | 26 979 |
 | 32 | 60 427 | 52 871 |
 
-**B 이 두 배가 되면 cost-of-pass 도 거의 두 배** — 그러나 loose 성공률은 90–97 % 대를 유지. regime change 가 전혀 없음 — cost-of-pass 는 B 의 부드럽고 단조 증가 함수.
+**B 이 두 배가 되면 cost-of-pass 도 거의 두 배** — 그러나 loose 성공률은 90–97 % 대를 유지. **B=3 도 B=2 와 B=4 사이에 깨끗하게 위치** — anomaly 없음: cost-of-pass 5 834–6 209 (트렌드 보간), loose 성공 93–94 % (대역 내), medium 46–57 % (대역 내). cost-of-pass 는 B 의 부드럽고 단조 증가 함수, **b=3 어디에도 regime change 없음**.
 
 **Cohort split** (`runs/phase2_cohort_summary.json`, [`phase2_cohort_reward_vs_budget.png`](../figures/phase2_cohort_reward_vs_budget.png)). 세션을 Phase 1 sufficiency 라벨로 분할 (zi-known: loose-suff = 0; n=70; zi-unknown: n=30):
 
@@ -102,7 +111,7 @@ Extreme 버전: loose-zi-known cohort에서 **oracle은 22배의 reward를 ~2–
 
 예산 prompt 는 **easy cohort 를 0.036 만큼 hurt 시키고 hard cohort 를 0.024 만큼 도움**. heritage ⑪ ("budget hurts easy / saves hard") 의 *prompt* 수준 발현: "예산이 정해져 있다" 라고 말해주면 에이전트가 더 빨리 commit — easy 에서는 결국 더 좋은 product 를 못 고르고 (zi-known) 손해, hard 에서는 option-loop 로 빠지기 전에 끊어서 (zi-unknown) 이득.
 
-**⑮ "anti-calibration flip at b=3" — refuted.** cost-of-pass 곡선, 성공률 곡선, cohort 별 reward 곡선 어디에도 regime change 가 보이지 않음. B ∈ {1, 2, 4, 8, 16, 32} 전체에서 cost-of-pass 가 부드럽게 scale. `vlm_budget_eval` single-image MCQ 의 flip 은 이 WebShop 에이전트 setup 에서 generalize 되지 않음 — 결정론적 fallback 이 에이전트의 후반 step 행동을 dominate 하기 때문일 가능성.
+**⑮ "anti-calibration flip at b=3" — 예측 지점에서 직접 refute.** B=3 을 직접 실행 (주변 sweep 이 매끈한 곡선을 표시한 후 검증) 하니 모든 metric 에서 B=2 와 B=4 사이로 anomaly 없이 떨어진다. `vlm_budget_eval` single-image MCQ 의 flip 은 이 WebShop 에이전트 setup 에서 generalize 되지 않음 — 결정론적 fallback 이 에이전트의 후반 step 행동을 dominate 해서 에이전트의 calibration 선택이 작용할 regime 이 남지 않기 때문일 가능성.
 
 **Self-commit 패턴** (`runs/phase2_consolidated.json`):
 
@@ -123,38 +132,49 @@ Extreme 버전: loose-zi-known cohort에서 **oracle은 22배의 reward를 ~2–
 
 **해석.** 이 testbed 에서 dominant 한 이야기는 "budget hurts": 결정론적 stopping 이 이미 손에 있을 때, 에이전트에게 허락한 모든 추가 LLM step 은 거의 단조적으로 낭비된 토큰이 되고 정확도 향상은 미미. **가장 cheap-yet-correct 한 cell 은 가장 simple: B=1 + fallback.**
 
-### ㉖ — Image-blind ablation: 모든 `image_url` 블록 제거가 reward 분포를 바꾸지 않고 cost-of-pass 를 살짝 *개선* (heritage ㉒ confirmed)
+### ㉖ — Image-blind ablation: WebShop 에서 visual modality 는 operationally low-information — 토큰 비용 절반, paired reward delta 는 zero 와 통계적으로 구분 불가 (heritage ㉒ confirmed)
 
-**Setup.** `ImageBlindAgent` 는 user message 에서 `image_url` 블록을 strip 한 vanilla 에이전트. Phase 0e config (n=100, max_steps=15, no fallback, session 0–99) 와 매칭해서 paired 비교.
+**Setup.** 두 paired 비교:
 
-**Headline (`runs/phase2_image_blind_comparison.json`).**
+1. **Original (no fallback)**: `ImageBlindAgent` 를 Phase 0e 와 매칭 (max_steps=15, no `commit_on_exhaust`, session 0–99).
+2. **Addendum (with fallback)**: `image_blind_fallback` at B=8 — `ImageBlindAgent` + `commit_on_exhaust=True` — `hard_truncation` B=8 와 paired. advisor 가 no-fallback 조건은 100 중 7–10 success 만 있어 "95 / 100 same reward" 가 두 조건 모두 0 인 stuck episode 에 dominate 되고, 작은 reward delta 의 CI 가 넓다고 지적해서 추가.
 
-| metric | value |
-|---|---:|
-| paired sessions | 100 |
-| n_same_reward | 95 / 100 |
-| n_blind_better | 4 / 100 |
-| n_vanilla_better | 1 / 100 |
-| reward delta mean (blind − vanilla) | **+0.0089** |
-| first-divergence step (median) | 0 |
-| action-sequence Jaccard (mean) | 0.273 |
-| ASIN Jaccard (mean) | 0.370 |
-| total parse-failed steps | 0 vs 0 |
+**Paired 비교 (`runs/phase2_image_blind_comparison{,_fallback_b8}.json`).**
+
+| metric | original (no fallback) | addendum (with fallback) |
+|---|---:|---:|
+| paired sessions | 100 | 100 |
+| n_same_reward | 95 | 50 |
+| n_blind_better | 4 | 23 |
+| n_vanilla_better | 1 | 27 |
+| reward delta mean (blind − vanilla) | +0.0089 | **−0.0255** |
+| first-divergence step (median) | 0 | 1 |
+| same-first-action rate | 0.46 | 0.95 |
+| action-sequence Jaccard (mean) | 0.27 | 0.44 |
+| ASIN Jaccard (mean) | 0.37 | 0.40 |
+
+**두 paired test 가 zero 를 sandwich**: image-blind 가 no-fallback 에서 +0.009 better, fallback 에서 −0.026 worse. Fallback 에서 50 / 100 tied, 27 / 23 split (binomial sign test p ≈ 0.6) 이라 reward delta 는 **zero 와 통계적으로 구분 불가**. visual modality 의 mean reward 기여는 0–1 scale 에서 ±0.03 이내.
+
+**토큰 비용 (mechanical):**
 
 | condition | tokens / ep | loose success | cost-of-pass (loose) |
 |---|---:|---:|---:|
-| Phase 0e vanilla (with images) | 22 648 | 7 / 100 | **323 540** |
-| Image-blind | 11 095 | 10 / 100 | **110 950** |
+| Phase 0e vanilla (no fallback) | 22 648 | 7 | 323 540 |
+| Image-blind (no fallback) | 11 095 | 10 | 110 950 |
+| hard_truncation B=8 (fallback) | 12 809 | 90 | 14 232 |
+| image_blind_fallback B=8 | **5 840** | 94 | **6 213** |
 
-**이미지를 제거하면 episode 당 토큰 비용이 절반이 되고 loose 성공이 살짝 늘어남 — 결과적으로 cost-of-pass 가 ≈ 3 × 개선.** 그런데 action sequence 는 *median step 0* 에서 갈라지고 (paired task 의 절반에서 첫 action 부터 다름) ASIN-overlap Jaccard 는 0.37 에 불과. 즉 에이전트는 *직접적 action choice* 에서는 이미지에 conditioning 함 — 그러나 그게 reward outcome 으로는 옮겨가지 않음.
+**Image-blind 는 같은 B 에서 토큰 비용이 절반** — `mm-processor` 가 image token 을 `prompt_tokens` 에 포함하기 때문에 `image_url` block 을 strip 하면 그 토큰이 직접 깎임. 성공률이 구분 불가능하므로 image-blind 는 paired data 가 있는 모든 B 에서 **cost-of-pass 상 Pareto-better** (no-fallback 은 stuck episode 에 dominate 된 noisy 한 ~3 × edge; fallback 은 sign test scrutiny 를 견디는 ~2 × edge).
 
-**Plot:** [`phase2_image_blind_first_divergence.png`](../figures/phase2_image_blind_first_divergence.png) — 좌: first-divergence step 분포 (0 에 mass); 우: reward delta (0 에 mass).
+**Action 측 관찰.** 결정론적 fallback 이 있으면 same-first-action rate 가 0.46 → 0.95 로 점프 — safety net 이 에이전트의 first-action 분포를 search query 로 좁히는데 search query 에는 이미지 영향이 marginal. 남는 divergence (Jaccard 0.44) 는 trajectory 의 option-click 부분에 살아있는데 fallback 은 그 부분을 engage 하지 않음.
 
-**해석.** Heritage ㉒ ("vanilla abstention 은 image-content blind") 는 single-image MCQ 의 no-abstain 조건 이야기였고, WebShop 번역은 "image content 가 final reward 를 옮기지 않지만, 페이지를 읽을 때 어떤 option 텍스트에 latch on 할지를 옮긴다". no-abstain setting 에서 ㉒ 의 가장 강한 형태의 지지: **이 benchmark 에서 vanilla Qwen2.5-VL-7B 에게 visual modality 는 operationally noise**. text-only LLM 도 같은 reward 분포를 절반 비용으로 매칭할 수 있어야 한다는 함의.
+**Plots:** [`phase2_image_blind_first_divergence.png`](../figures/phase2_image_blind_first_divergence.png) (no-fallback), [`phase2_image_blind_first_divergence_fallback_b8.png`](../figures/phase2_image_blind_first_divergence_fallback_b8.png) (fallback addendum).
+
+**해석.** Heritage ㉒ ("vanilla abstention 은 image-content blind") 는 no-abstain single-image MCQ 의 이야기였고, WebShop 번역은 "image input 이 final reward 를 옮길 정보를 운반하지 않는다". no-abstain setting 에서 **강한 지지**: 에이전트는 individual action 선택에는 image 를 *사용* (action-sequence Jaccard < 0.5) 하지만, 이미지 있을 때와 없을 때의 action 이 *같은 reward 분포* 를 산출. **text-only LLM 이 같은 reward 분포를 절반 비용으로 매칭 가능**.
 
 **Caveats.**
-- episode 당 토큰 절감 (22 k → 11 k) 은 *image token* 의 비용 — `mm-processor` 가 이를 `prompt_tokens` 로 잡기 때문에 image 를 빼면 토큰이 직접적으로 깎임.
-- `vanilla` config (fallback 없음) 은 7–10 / 100 done — episode 의 대부분이 option-loop 에서 멈춰 session 별로 동일한 "reward 0" 을 내놓고 "n_same_reward = 95" 통계를 dominate. fallback 을 켠 버전은 작은 reward delta 를 amplify 시킬 수 있음 — Phase 3 에서 흥미로워지면 후속 진행.
+- original (no-fallback) 의 `n_same_reward = 95` 는 stuck episode 의 0-vs-0 tie 에 dominate — addendum (with fallback) 이 거의 모든 paired comparison 을 non-trivial reward 로 강제하므로 더 rigorous 한 검증.
+- reward-delta CI 는 약 ±0.05 (binomial Wilson, 27/50 differing pair) — 작은 양의 image effect 를 완전히 배제할 수는 없지만, 그 effect 가 2 × 토큰 비용을 정당화할 만큼 크진 않다.
 
 **예측 corroborate / refute.**
 - ⑧ — *강하게 corroborated* (㉔ 경유).
