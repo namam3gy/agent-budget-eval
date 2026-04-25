@@ -58,6 +58,34 @@ uv run python scripts/run_vanilla_smoke.py --n-tasks 2
 # 6. Phase 0e — 100-task vanilla baseline (~5-10min) + 분석
 uv run python scripts/run_vanilla_baseline.py --n-tasks 100
 uv run python scripts/analyze_phase0e.py            # cost-of-pass + plots
+
+# 7. Phase 1 — sufficiency oracle (㉓; ~7 min on GPU 1)
+uv run python scripts/run_sufficiency_oracle.py --n-tasks 100
+uv run python scripts/analyze_phase1_oracle.py     # zi-known, wasted-iter rate
+
+# 8. Phase 2 — budget-prompt + hard-truncation sweep + image-blind (㉔㉕㉖; vllm-resilient)
+scripts/run_phase2_all.sh                          # full sweep, ~40 min
+uv run python scripts/analyze_phase2.py            # consolidate + Pareto plots
+
+# 9. Phase 3a — option-prevalence diagnostic (㉗; <1 min, no model)
+uv run python scripts/analyze_goal_options.py
+uv run python scripts/analyze_strict_gap.py
+
+# 10. Phase 3b — option-aware fallback sweep (㉘; ~6 min)
+scripts/run_phase3b_sweep.sh
+uv run python scripts/analyze_phase3b.py
+uv run python scripts/analyze_phase3b_paired.py    # paired sign-test
+
+# 11. Phase 3d-ii — LLM ASIN disambig (㉚; ~3 min)
+uv run python scripts/run_phase3d_asin_disambig.py --n-tasks 100
+uv run python scripts/inspect_3dii_lost_strict_prompts.py  # ㉚ prompt audit
+
+# 12. Phase 3d-i — synonym + prefix-strip matcher (㉛; ~1 min)
+uv run python scripts/run_phase3b.py --budget 1 --n-tasks 100  # uses upgraded matcher
+
+# 13. Pre-executed walkthrough notebook
+uv run python notebooks/build_phase2_3_demo.py
+uv run jupyter nbconvert --to notebook --execute notebooks/phase2_3_demo.ipynb --output phase2_3_demo.ipynb
 ```
 
 GPU: 모델 실행 명령은 `CUDA_VISIBLE_DEVICES=1` 사용 (GPU 0은 evo_agents의 vllm + 다른 프로젝트 점유).
