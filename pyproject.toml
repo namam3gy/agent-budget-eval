@@ -22,6 +22,15 @@ model = [
     "torch>=2.6",
     "Pillow>=10.0",
 ]
+# vLLM server-side runtime for Qwen2.5-VL-7B (multimodal supported in 0.19+).
+# Note: vllm pins torch==2.10 transitively, which uv resolves over our >=2.6.
+vllm = [
+    "vllm>=0.19",
+]
+# OpenAI-compatible client used by agents to talk to the vllm server.
+agent = [
+    "openai>=1.50",
+]
 webshop = [
     # WebShop env (princeton-nlp/WebShop). The package is installed from a Git
     # checkout because the upstream PyPI release is older than the env code.

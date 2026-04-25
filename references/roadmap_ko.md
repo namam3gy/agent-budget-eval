@@ -64,7 +64,7 @@
   - [x] 0a-vi. `requests` 기반 client `src/agent_budget_eval/env_client.py` — smoke로 `/reset`이 goal observation 반환, `/step('search[shoes]')`이 1k subset에서 39-result page 반환 확인.
 - [x] **0b. Smoke test** — 2026-04-25 완료. `scripts/run_scripted_smoke.py`이 buy_now > search > first-non-nav-clickable policy를 bridge 통해 실행. 5/5 episode가 `done` 도달, mean steps=3.0, mean reward=0.264, trajectory는 `runs/phase0b_smoke/<UTC>/trajectories.jsonl`. bridge가 두 action type (search[query], click[token])을 round-trip하고 non-zero reward를 emit하는 것 확인. 편의 wrapper: `scripts/start_webshop_server.sh`.
 - [x] **0c. Env wrapper** — 2026-04-25 완료. `src/agent_budget_eval/env.py` (`WebShopEnv` + `Observation` + `StepInfo`)이 bridge client + items 카탈로그를 wrap. 이미지 URL은 두 경로로 surface: (i) observation text에서 모든 ASIN을 파싱 후 `items_shuffle_1000.json`에서 lookup (multi-result 검색 페이지 커버); (ii) ASIN이 안 나오면 (product page는 제품명만 echo) 가장 최근의 `click[bxxx]` ASIN으로 fallback — env wrapper가 `_focused_asin` 추적. `tests/test_env.py`은 pure helper + bridge-required integration test 2개 커버, 6개 모두 pass. Q6은 옵션 (a) (catalog `image_url`, no Selenium)로 결정.
-- [ ] **0d. Vanilla agent** — `src/agent_budget_eval/agents/react.py` — 단순 ReAct-style Qwen2.5-VL-7B 에이전트. step별 in/out token count.
+- [x] **0d. Vanilla agent** — 2026-04-25 완료. **Action-only** prompt (ReAct CoT 없음), `src/agent_budget_eval/agents/vanilla.py`. Backend: vllm 0.19.1 OpenAI-compatible server on GPU 1 port **8001** (8000은 `evo_agents`의 Qwen2.5-32B 사용 중), `scripts/start_vllm.sh`로 시작. `Observation.image_urls` 전부를 image_url 블록으로 전달 (검색 결과 N개 thumbnail, 상품 페이지 1개). Token count는 `response.usage.{prompt_tokens,completion_tokens}` (이미지 토큰 포함). pure test 12개 + 2-task end-to-end smoke (`scripts/run_vanilla_smoke.py`) ~ episode당 12k prompt / 130 completion 토큰. 모델은 올바른 상품을 고른 후 옵션-click 루프에 빠짐 — heritage finding ⑧의 직접 발현 — Phase 1 baseline 데이터로 보존하고 "고치지" 않음.
 - [ ] **0e. Baseline run** — `scripts/run_baseline_react.py` — 100-task 평가. step별 trace + 최종 reward 기록.
 
 **Exit criterion**: ≥100 task에 대해 step별 (input_text, output_text, input_tokens, output_tokens, action, reward) JSONL이 디스크에 저장됨.
@@ -140,7 +140,7 @@
 
 ## 6. 다음 단위 작업 (now-doing)
 
-→ **Phase 0d**: `src/agent_budget_eval/agents/react.py`에 vanilla ReAct-style Qwen2.5-VL-7B 에이전트. `WebShopEnv`로부터 `Observation`을 소비, 이미지를 lazy fetch (cache), VLM을 text + thumbnail로 prompt, response에서 action 파싱. step별 in/out token count. `CUDA_VISIBLE_DEVICES=1` 사용, `vlm_budget_eval/`의 `max_pixels=1024*28*28` cap 준수.
+→ **Phase 0e**: 100-task vanilla baseline. `VanillaAgent`을 `--n-tasks 100 --max-steps 15`로 실행, trajectory를 `runs/phase0e_baseline/<UTC>/trajectories.jsonl`에 기록. 뽑을 헤드라인 수치: success rate (`done=True`), reward 분포 (mean / quartiles), step-count 분포, `cost-of-pass = total_prompt_tokens / n_successful_tasks` (Wang et al. 2508.02694). Bridge + vllm은 run 동안 유지. 추정 wall time 30–60분 on GPU 1.
 
 ---
 
@@ -153,3 +153,4 @@
 | 2026-04-25 | Phase 0a 완료. upstream requirements.txt 외 7가지 dep 패치 해결 (Werkzeug<3, pydantic 1.10, setuptools<81, pip, faiss-cpu 1.7.4, spacy 3.4.4, en_core_web_sm vs lg) — `webshop_install_notes.md`에 캡처. Bridge `scripts/webshop_server.py` (FastAPI) + client `src/agent_budget_eval/env_client.py` (requests) round-trip 검증. 다음: Phase 0b. |
 | 2026-04-25 | Phase 0a setup을 idempotent reproducer `scripts/setup_webshop.sh`로 굳힘 (재실행은 no-op). Phase 0b 완료: scripted-policy `scripts/run_scripted_smoke.py`, 5/5 episode done, mean reward 0.264. 편의: `scripts/start_webshop_server.sh`. 다음: Phase 0c (env wrapper + image observation). |
 | 2026-04-25 | Phase 0c 완료: `src/agent_budget_eval/env.py` (`WebShopEnv`/`Observation`/`StepInfo`), text-ASIN 파싱과 product page용 `_focused_asin` fallback으로 image URL surface. 6/6 test pass (pure 4 + bridge-required 2). Q6 결정 (옵션 a). 다음: Phase 0d (vanilla VLM agent). |
+| 2026-04-25 | Phase 0d 완료: vllm 0.19.1 + Qwen2.5-VL-7B-Instruct on GPU 1 port 8001 (8000은 evo_agents 사용). Vanilla action-only agent (`src/agent_budget_eval/agents/vanilla.py`) + `scripts/run_vanilla_smoke.py`. pure test 12개 + 2-task end-to-end smoke 통과; 0/2가 `done` 도달 — 올바른 상품 고른 후 옵션-click 루프 (heritage ⑧, baseline 데이터로 보존). ~12k prompt / 130 completion 토큰 / episode. 다음: Phase 0e (100-task baseline). |
