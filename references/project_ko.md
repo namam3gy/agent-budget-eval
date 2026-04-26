@@ -50,11 +50,9 @@
 
 우선순위 순서로 세 contribution:
 
-**1. VLM web/GUI 에이전트를 위한 cost–performance Pareto 평가 프로토콜.** 기존 work는 단일 operating point (단일 cost setting에서의 success rate)을 보고한다. 이 프로젝트는 Pareto frontier를 보고한다. 헤드라인 scalar는 `cost-of-pass = total_tokens / n_successful_tasks` (Wang et al., 2508.02694), budget sweep 전반에 걸쳐 측정. 진단용 scalar는 `wasted_iteration_rate` (sufficiency 이후 step 수 / 총 step 수)와 `budget_compliance_rate` (실제 cost ≤ 부여된 budget인 trajectory %).
+**1. VLM web/GUI 에이전트를 위한 cost–performance Pareto 평가 프로토콜.** 기존 work는 단일 operating point (단일 cost setting에서의 success rate)을 보고한다. 이 프로젝트는 Pareto frontier를 보고한다. 헤드라인 scalar는 `cost-of-pass = total_tokens / n_successful_tasks` (Wang et al., 2508.02694), budget sweep 전반에 걸쳐 측정. 진단용 scalar는 `budget_compliance_rate` (실제 cost ≤ 부여된 budget인 trajectory %).
 
-**2. 에이전트 trajectory를 위한 "sufficiency point" 추정기.** wastefulness 측정의 자연스러운 어려움은 trajectory 안에서 에이전트가 commit할 충분한 정보를 가진 시점을 식별하는 것. 이 프로젝트는 oracle 기반 추정기를 제안: 각 step에서 trajectory를 fork, 에이전트에 강제 commit, 결과 답이 성공이었을지 확인. forced commit이 성공하는 가장 이른 step = sufficiency point. wastefulness = 총 step 수 − sufficiency step. WebShop에서는 env가 replayable이므로 구현 가능.
-
-**3. WebShop에서 task 성공을 잃지 않으면서 cost-of-pass를 개선하는 budget-conditional policy.** 학습 측 contribution: 명시적 budget conditioning + sufficiency-aware stopping으로 학습된 에이전트가 모든 budget level에서 vanilla 에이전트의 cost-of-pass를 능가. 고려할 방법: budget-prompt forcing (저렴), DPO over (high-cost-correct, low-cost-correct) pair (중간), GRPO with explicit cost penalty (비싸지만 가장 이길 가능성 높음).
+**2. WebShop에서 task 성공을 잃지 않으면서 cost-of-pass를 개선하는 budget-conditional policy.** *주의: B-as-env-step 프레임워크 (2026-04-26 rework) 하에서 재정의됨. 새 프레임워크의 결과가 나온 후 `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` 의 Phase G 에서 다시 정식화될 예정.*
 
 ### 가장 심각한 scoop risk
 
@@ -65,52 +63,17 @@
 
 ---
 
-## Part 3 — 구체 실험 계획 (대략; ROADMAP 진행에 따라 정제)
+## Part 3 — 구체 실험 계획
 
-### 기본 setup
-
-- **Env**: WebShop (princeton-nlp/WebShop). goal/product index 사전 빌드. task당 평균 ~10 step. 빠른 iteration용 100-task 평가 subset; 최종은 12k 전체로 확장.
-- **Model**: Qwen2.5-VL-7B-Instruct (open, `vlm_budget_eval/`와 일치). 선택적 secondary: scaling용 Qwen2.5-VL-32B, cross-VLM check용 LLaVA-OneVision-7B.
-- **하드웨어**: 1× H200으로 7B inference 충분; RL이 들어가면 4× H200에서 학습.
-
-### Phase 0 — Setup과 첫 baseline
-- WebShop 설치, 5-task smoke-test, 프로젝트 venv 안에서 env 동작 확인.
-- WebShop env를 우리 action/observation 인터페이스로 wrap, budget-tracking layer 호환되도록.
-- 100 task에서 vanilla 에이전트(Qwen2.5-VL-7B + 단순 ReAct prompt) 1회 실행. 기록: task당 step count, step당 token count (input+output), 최종 reward.
-
-### Phase 1 — Wastefulness 정의 및 측정
-- **Sufficiency-point oracle** 구현: 각 step *k*에서 trajectory fork, 에이전트에 강제 commit (현재 정보로 search + buy), 최종 reward 기록. reward ≥ threshold인 가장 이른 *k* = sufficiency point.
-- baseline의 `wasted_iteration_rate` 분포 계산. 첫 헤드라인: "WebShop의 vanilla VLM 에이전트는 successful task당 X step 낭비".
-- baseline `cost-of-pass` 계산.
-
-### Phase 2 — Budget-conditional policy
-- 매 step 시스템 프롬프트에 budget number 추가 (`Remaining steps: N` 또는 `Remaining tokens: T`). 관대한 값(=full)부터 빡빡한 값까지 budget sweep.
-- budget vs cost-of-pass와 reward 그리기. Pareto curve가 헤드라인 figure.
-- 두 cheap baseline과 비교: (a) 고정 step count에서 hard truncation, (b) 무작위 early-stop probability.
-
-### Phase 3 — Policy 개선
-- Phase 2가 보여주는 것에 따른 두 path:
-  - bottleneck이 **stopping** (모델이 sufficiency를 지나도 계속 가고 싶어함)이면, (state, "강제 commit이 성공했을지?") pair에서 stop classifier 학습.
-  - bottleneck이 **redundant exploration** (모델이 본 product page 재방문)이면, information-novelty estimator 학습 후 정책에 condition.
-- 둘 다 full RL/GRPO 고려 전에 SFT 또는 DPO로 구현 가능.
-
-### Phase 4 — 도메인 간 검증
-- Pareto evaluation을 GAIA (HAL leaderboard alignment)와 {VisualWebArena, OSWorld} 중 하나에서 재실행.
-- WebShop 발견이 일반화되는지 확인 또는 반증.
-
-### Phase 5 — Paper draft
-- Section 3 motivation: `vlm_budget_eval/` 18 발견을 preliminary diagnostic으로 인용.
-- Section 4 method: budget-conditional policy + sufficiency-point oracle.
-- Section 5 evaluation: WebShop Pareto + GAIA cross-domain check.
+> **2026-04-26 리셋**: 이 섹션은 B-as-env-step rework 로 무효화됨.
+> 새 프레임워크의 실험 계획은 `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` 에 위치.
+> 해당 계획의 Phase G 에서 새 프레임워크의 결과로 이 섹션을 재구성할 예정.
 
 ---
 
 ## Part 4 — Paper framing
 
-세 candidate title:
-1. **"Cost-of-pass for VLM agents: a Pareto evaluation on WebShop"** — methodological, EMNLP-style.
-2. **"Knowing when to stop: budget-conditional policies for multimodal web agents"** — narrative, ⑮ anti-calibration과 연결.
-3. **"Frugal eyes on the web: Pareto-optimal stopping for VLM agents"** — 기억에 남고, FrugalGPT lineage와 align.
+TBD: 새 프레임워크 결과 후 Phase G 에서 title 결정 예정.
 
 주된 venue: **EMNLP 2026** (6월 deadline). Calibration/abstention/efficiency paper가 자연스럽게 fit. 백업: policy-learning component가 method-heavy contribution으로 성숙하면 NeurIPS 2026.
 

@@ -50,11 +50,9 @@ These findings predict — but do not test — the same wasteful behaviour on mu
 
 Three contributions, in priority order:
 
-**1. A cost–performance Pareto evaluation protocol for VLM web/GUI agents.** Existing work reports a single operating point (success rate at one cost setting). This project reports a Pareto frontier. The headline scalar is `cost-of-pass = total_tokens / n_successful_tasks` (Wang et al., 2508.02694), measured across a budget sweep. The diagnostic scalars are `wasted_iteration_rate` (steps after sufficiency vs total steps) and `budget_compliance_rate` (% of trajectories where actual cost ≤ assigned budget).
+**1. A cost–performance Pareto evaluation protocol for VLM web/GUI agents.** Existing work reports a single operating point (success rate at one cost setting). This project reports a Pareto frontier. The headline scalar is `cost-of-pass = total_tokens / n_successful_tasks` (Wang et al., 2508.02694), measured across a budget sweep. The diagnostic scalar is `budget_compliance_rate` (% of trajectories where actual cost ≤ assigned budget).
 
-**2. A "sufficiency point" estimator for agent trajectories.** The natural difficulty in measuring wastefulness is identifying when, in a trajectory, the agent had enough information to commit. This project proposes an oracle-based estimator: at each step, fork the trajectory, force the agent to commit, and check whether the resulting answer would have succeeded. The earliest step where forced commit succeeds is the sufficiency point. Wastefulness = total_steps − sufficiency_step. Implementable in WebShop because the env is replayable.
-
-**3. A budget-conditional policy that improves cost-of-pass on WebShop without losing task success.** The training-side contribution: an agent trained with explicit budget conditioning + sufficiency-aware stopping outperforms vanilla agents on cost-of-pass at every budget level. Methods to consider: budget-prompt forcing (cheap), DPO over (high-cost-correct, low-cost-correct) pairs (mid-cost), GRPO with explicit cost penalty (expensive but most likely to win).
+**2. A budget-conditional policy that improves cost-of-pass on WebShop without losing task success.** *Note: redefined under the B-as-env-step framework (2026-04-26 rework). The contribution will be reformulated in Phase G of `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` once the new framework's results are in.*
 
 ### Most serious scooping risks
 
@@ -65,52 +63,17 @@ Three contributions, in priority order:
 
 ---
 
-## Part 3 — Concrete experiment plan (rough; refine as ROADMAP advances)
+## Part 3 — Concrete Experiment Plan
 
-### Base setup
-
-- **Env**: WebShop (princeton-nlp/WebShop). Goal/product index pre-built. ~10 steps/task on average. 100-task evaluation subset for fast iteration; expand to full 12k for final.
-- **Model**: Qwen2.5-VL-7B-Instruct (open, matches `vlm_budget_eval/`). Optional secondary: Qwen2.5-VL-32B for scaling, LLaVA-OneVision-7B for cross-VLM check.
-- **Hardware**: 1× H200 sufficient for 7B inference; train on 4× H200 if RL is involved.
-
-### Phase 0 — Setup and first baseline
-- Install WebShop, smoke-test on 5 tasks, confirm env works inside the project venv.
-- Wrap WebShop env in our action/observation interface compatible with the budget-tracking layer.
-- Run one vanilla agent (Qwen2.5-VL-7B with simple ReAct prompt) on 100 tasks. Record: per-task step count, per-step token count (input+output), final reward.
-
-### Phase 1 — Define and measure wastefulness
-- Implement the **sufficiency-point oracle**: at each step *k*, fork the trajectory, force the agent to commit (search + buy with current information), record final reward. The earliest *k* with reward ≥ threshold = sufficiency point.
-- Compute baseline distribution of `wasted_iteration_rate`. First headline: "vanilla VLM agent on WebShop has X wasted steps per successful task."
-- Compute baseline `cost-of-pass`.
-
-### Phase 2 — Budget-conditional policy
-- Add a budget number to the system prompt at every step (`Remaining steps: N` or `Remaining tokens: T`). Sweep budgets from generous (=full) to tight.
-- Plot cost-of-pass and reward vs budget. The Pareto curve is the headline figure.
-- Compare to two cheap baselines: (a) hard truncation at fixed step count, (b) random early-stop probability.
-
-### Phase 3 — Improve the policy
-- Two paths, depending on what Phase 2 reveals:
-  - If the bottleneck is **stopping** (model wants to keep going past sufficiency), train a stop classifier on (state, "would forced commit succeed?") pairs.
-  - If the bottleneck is **redundant exploration** (model revisits product pages already seen), train an information-novelty estimator and condition the policy on it.
-- Both can be implemented with SFT or DPO before considering full RL/GRPO.
-
-### Phase 4 — Cross-domain validation
-- Re-run the Pareto evaluation on GAIA (HAL leaderboard alignment) and one of {VisualWebArena, OSWorld}.
-- Confirm or refute whether the WebShop findings generalize.
-
-### Phase 5 — Paper draft
-- Section 3 motivation: cite `vlm_budget_eval/` 18 findings as preliminary diagnostic.
-- Section 4 method: budget-conditional policy + sufficiency-point oracle.
-- Section 5 evaluation: WebShop Pareto + GAIA cross-domain check.
+> **2026-04-26 reset**: This section was invalidated by the B-as-env-step rework.
+> The new framework's experiment plan lives in `docs/experiments/2026_04_26_env_step_rework_plan_ko.md`.
+> Phase G of that plan will repopulate this section with the new framework's outcome.
 
 ---
 
 ## Part 4 — Paper framing
 
-Three candidate titles:
-1. **"Cost-of-pass for VLM agents: a Pareto evaluation on WebShop"** — methodological, EMNLP-style.
-2. **"Knowing when to stop: budget-conditional policies for multimodal web agents"** — narrative, ties to ⑮ anti-calibration.
-3. **"Frugal eyes on the web: Pareto-optimal stopping for VLM agents"** — memorable, aligns with FrugalGPT lineage.
+TBD: title decided in Phase G after new framework results.
 
 Primary venue: **EMNLP 2026** (June deadline). Calibration/abstention/efficiency papers fit naturally. Backup: NeurIPS 2026 if the policy-learning component matures into a method-heavy contribution.
 
