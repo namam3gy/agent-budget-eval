@@ -42,12 +42,12 @@
 
 이전 프로젝트의 18 findings ⑤–㉒는 agent loop에서 같은 wasteful behavior를 *예측*만 하고 *테스트*는 하지 못했다. 가장 직접 transferable한 예측:
 
-- **⑧ "모델은 '이미 안다'를 인지 못 한다"** → 첫 observation에서 goal이 추론 가능한 task (예: 반환된 product title이 goal과 정확히 일치)에서 에이전트가 commit하지 않고 계속 iterate할 것이라 예측. **Phase 1 sufficiency-point 분석에서 falsifiable**.
-- **⑪ "budget이 쉬운 task를 망치고 어려운 task를 살림"** → easy-goal task에 budget 추가 시 reward 감소 (revisit 후 더 나쁜 product에 commit), hard-goal task에 budget 추가 시 reward 증가 예측. **Phase 2 goal difficulty별 Pareto에서 falsifiable**.
-- **⑮ "b=3에서 anti-calibration flip"** → 어떤 중간 budget에서 신중한 행동을 멈추고 낭비를 시작하는 regime 변화 예측. **Phase 2 budget sweep에서 falsifiable**.
-- **㉒ "vanilla abstention은 image-content blind"** → product image를 가리는 것이 에이전트의 "commit하기 싫음" 비율을 올리지 않을 것이라 예측. **Phase 3 ablation에서 falsifiable**.
+- **⑧ "모델은 '이미 안다'를 인지 못 한다"** → 첫 observation에서 goal이 추론 가능한 task (예: 반환된 product title이 goal과 정확히 일치)에서 에이전트가 commit하지 않고 계속 iterate할 것이라 예측. **새 framework 의 mechanism diagnostic (rework plan Phase E)에서 falsifiable**.
+- **⑪ "budget이 쉬운 task를 망치고 어려운 task를 살림"** → easy-goal task에 budget 추가 시 reward 감소 (revisit 후 더 나쁜 product에 commit), hard-goal task에 budget 추가 시 reward 증가 예측. **새 framework 의 cohort-stratified 분석 (rework plan Phase E)에서 falsifiable**.
+- **⑮ "b=3에서 anti-calibration flip"** → 어떤 중간 budget에서 신중한 행동을 멈추고 낭비를 시작하는 regime 변화 예측. **새 framework 의 budget sweep (rework plan Phase C)에서 falsifiable**.
+- **㉒ "vanilla abstention은 image-content blind"** → product image를 가리는 것이 에이전트의 "commit하기 싫음" 비율을 올리지 않을 것이라 예측. **새 framework 의 image-blind ablation (rework plan Phase E)에서 falsifiable**.
 
-네 예측 모두 Phase 1–2의 첫 결과만으로도 directional 답을 줄 수 있을 정도로 구체적.
+네 예측 모두 새 framework 의 Phase C–E 실험의 첫 결과만으로도 directional 답을 줄 수 있을 정도로 구체적.
 
 ---
 

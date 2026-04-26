@@ -42,12 +42,12 @@ Project initialized after pivoting from `vlm_budget_eval/` (single-image MCQ, 18
 
 The 18 findings ⑤–㉒ from the prior project predict — but do not test — the same wasteful behavior in agent loops. The most directly transferable predictions:
 
-- **⑧ "the model fails to recognize 'I already know'"** → predicts that on tasks where the goal was inferable from the first observation (e.g. a goal that exactly matches a returned product title), the agent will keep iterating instead of committing. **Falsifiable on Phase 1 sufficiency-point analysis**.
-- **⑪ "budget hurts easy / saves hard"** → predicts that adding budget to easy-goal tasks lowers reward (model commits to a worse product after revisiting), while adding budget to hard-goal tasks raises reward. **Falsifiable on Phase 2 Pareto by goal difficulty**.
-- **⑮ "anti-calibration flip at b=3"** → predicts a regime change in agent behavior at some intermediate budget where it stops being prudent and starts wasting. **Falsifiable on Phase 2 budget sweep**.
-- **㉒ "vanilla abstention is image-content blind"** → predicts that obscuring product images won't increase the agent's "I'd rather not commit" rate. **Falsifiable on Phase 3 ablation**.
+- **⑧ "the model fails to recognize 'I already know'"** → predicts that on tasks where the goal was inferable from the first observation (e.g. a goal that exactly matches a returned product title), the agent will keep iterating instead of committing. **Falsifiable in the new framework's mechanism diagnostic (rework plan Phase E)**.
+- **⑪ "budget hurts easy / saves hard"** → predicts that adding budget to easy-goal tasks lowers reward (model commits to a worse product after revisiting), while adding budget to hard-goal tasks raises reward. **Falsifiable in the new framework's cohort-stratified analysis (rework plan Phase E)**.
+- **⑮ "anti-calibration flip at b=3"** → predicts a regime change in agent behavior at some intermediate budget where it stops being prudent and starts wasting. **Falsifiable in the new framework's budget sweep (rework plan Phase C)**.
+- **㉒ "vanilla abstention is image-content blind"** → predicts that obscuring product images won't increase the agent's "I'd rather not commit" rate. **Falsifiable in the new framework's image-blind ablation (rework plan Phase E)**.
 
-All four predictions are concrete enough that the first-pass results in Phase 1–2 will already provide directional answers.
+All four predictions are concrete enough that the first-pass results in the new framework's Phase C–E experiments will already provide directional answers.
 
 ---
 

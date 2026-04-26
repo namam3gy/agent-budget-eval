@@ -6,7 +6,7 @@
 
 ## `vlm_budget_eval/` heritage
 
-single-image MCQ (ScienceQA, V*Bench)에서의 발견 ⑤–㉒는 [`vlm_budget_eval/docs/insights/insights_ko.md`](https://github.com/namam3gy/insights_ko.md) 참조. 이 프로젝트 Phase 1–2에서 테스트되는 네 예측의 동기 (ROADMAP §2 참조).
+single-image MCQ (ScienceQA, V*Bench)에서의 발견 ⑤–㉒는 [`vlm_budget_eval/docs/insights/insights_ko.md`](https://github.com/namam3gy/insights_ko.md) 참조. 이 프로젝트의 새 framework 실험에서 테스트되는 네 예측의 동기 (ROADMAP §2 참조).
 
 ## Findings
 

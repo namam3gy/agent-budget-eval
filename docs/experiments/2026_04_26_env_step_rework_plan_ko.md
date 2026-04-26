@@ -62,7 +62,7 @@ User 와 합의 (2026-04-26):
 - `runs/phase0e_baseline/`: max_steps=15, no fallback 으로 이미 새 framework 와 *동일*. 보존하되 *re-interpret* 함.
 - `runs/hal_leaderboard/`: 외부 데이터, framework-independent. 보존.
 - `docs/figures/phase0e_*.png`, `hal_leaderboard_*.png`: 보존.
-- `docs/insights/insights*.md`: ㉝ HAL entry 만 보존, ㉓–㉜, ㉞ 삭제 (㉗ static option-prevalence 도 새 framework 에서 다시 분석할 가능성 높아 일단 삭제, ㉙ miss decomposition 은 fallback session 분석이므로 invalidate).
+- `docs/insights/insights*.md`: ㉓–㉞ *전부* 삭제 (user 결정 2026-04-26). 새 framework 하 finding numbering 은 ① 부터 reset. HAL leaderboard 의 분석 결과 (`runs/hal_leaderboard/`, figures) 는 disk 에 보존되되 ㉝ entry 자체는 삭제 — Phase G 에서 새 numbering 으로 reintroduce.
 - `references/project*.md`: 보존하되 Part 3 (experiment plan) 만 wholesale 재작성.
 - `references/roadmap*.md`: Section 3 (phase roadmap), Section 4 (insight backlog), Section 7 (history) 의 영향받는 부분 정리.
 - `docs/experiments/phase4_gaia_design*.md`: 보존 (Scope B 가 ㉝ 이고 framework-independent).
@@ -323,7 +323,7 @@ ls runs/ docs/figures/ docs/insights/ docs/experiments/ notebooks/ references/
 - [ ] **Step 2**: 다음 항목들이 *지워졌는지* 확인:
   - `runs/`: `hal_leaderboard/`, `phase0e_baseline/` 만 남음
   - `docs/figures/`: 5 파일만 남음
-  - `docs/insights/insights*.md`: ㉝ entry 만 남음 (+ heritage section)
+  - `docs/insights/insights*.md`: 모든 ㉓-㉞ entry 삭제됨 (heritage section + reset notice 만 남음)
   - `docs/experiments/`: `phase4_gaia_design*.md`, 본 plan 파일 만 남음
   - `notebooks/`: 비어있음
   - `docs/presentations/`: 사라짐
@@ -1124,7 +1124,7 @@ git commit -m "analysis: architecture cost-of-pass + paired sign-tests"
 
 - [ ] **Step 1**: 기존 figure 가 보존되어 있고 readable 한지 확인
 - [ ] **Step 2**: 필요시 `scripts/analyze_hal_leaderboard.py` 한 번 더 실행해 동일 결과 나오는지 확인
-- [ ] **Step 3**: 새 framework 의 docs 에서 ㉝ entry 가 valid 하게 인용되는지 cross-reference 확인
+- [ ] **Step 3**: 새 framework 의 docs 에서 HAL leaderboard 분석이 새 numbering (예: ④) 으로 valid 하게 인용되는지 cross-reference 확인
 
 (commit 없을 가능성 — 이미 보존된 자료)
 
