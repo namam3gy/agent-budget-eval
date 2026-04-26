@@ -2,13 +2,13 @@
 
 > 살아 있는 진행 추적 문서. **paper-scope 계획은 [`project_ko.md`](./project_ko.md)** (변경 금지에 가까운 reference), 이 문서는 그 계획 대비 현재 어디까지 왔는지 + 다음 단위 작업 + 인사이트 발굴 액션을 정리한다. 의미 있는 변화가 있을 때마다 업데이트.
 
-마지막 업데이트: 2026-04-26 (B-as-env-step rework reset)
+마지막 업데이트: 2026-04-26 (B-as-env-step rework, Phase G docs rebuild)
 
 ---
 
 ## 0. 한 줄 요약
 
-`vlm_budget_eval/` (single-image MCQ, 18 findings ⑤–㉒)에서 pivot한 직후 프로젝트 초기화. pivot은 inference cost가 실제로 발생하는 WebShop multi-step agent loop로 실험 surface를 옮긴다. 아직 구현된 것은 없음 — Phase 0이 env wrapper와 첫 baseline을 까는 단계.
+B-as-env-step rework (2026-04-26) 로 이전 `B = LLM-call 수 + 강제 커밋 fallback` 프레임워크가 `B = env step 수, fallback 없음` 으로 교체. WebShop + HAL GAIA 위에서 새 프레임워크의 6개 finding ①–⑥ landed. Headline: HybridOptionAware (1 LLM 호출 + 결정론적 옵션 매칭) 가 vanilla LLM-driven agent 를 cost-of-pass(loose) 상 ~1,460× Pareto-dominate.
 
 ---
 
@@ -17,22 +17,21 @@
 | 항목 | 상태 | 비고 |
 |---|---|---|
 | Repo 골격 | ✅ | `uv init` 완료; 폴더 layout이 `vlm_budget_eval/` 컨벤션과 일치 |
-| `references/project.md` (frozen plan) | ⚠️ | Part 3 가 2026-04-26 rework 로 무효화; Part 1/2/4 부분 약화 |
-| `references/project_ko.md` | ⚠️ | Korean twin (Rule 7) — 동일 상태 |
-| `references/roadmap.md` (이 문서) | ✅ | living tracker (rework 하에서 reset 중) |
+| `references/project.md` (paper plan) | ✅ | Part 3 새 프레임워크 결과로 채움, Part 4 title commit |
+| `references/project_ko.md` | ✅ | Korean twin (Rule 7) |
+| `references/roadmap.md` (이 문서) | ✅ | living tracker |
 | `references/roadmap_ko.md` | ✅ | Korean twin |
 | `CLAUDE.md` | ✅ | 프로젝트-specific 규칙 + `vlm_budget_eval/` heritage |
 | Memory 규칙 | ✅ | `vlm_budget_eval/` 에서 carry-over |
-| WebShop env 설치 | ✅ | Phase 0 (보존 — 프레임워크 독립) |
-| Vanilla baseline (Phase 0e, max_steps=15, no fallback) | ✅ | 새 프레임워크와 이미 일치 — 보존 |
-| Sufficiency-point oracle | ❌ 2026-04-26 rework 로 무효화 | 강제 커밋 fallback 더 이상 존재 안 함 |
-| Budget-conditional policy (옛 프레임워크) | ❌ 2026-04-26 rework 로 무효화 | Phase 2 — 재정의 예정 |
-| WebShop Pareto 곡선 (옛 프레임워크) | ❌ 2026-04-26 rework 로 무효화 | Phase 2 — 재생성 예정 |
-| Image-blind ablation (옛 프레임워크) | ❌ 2026-04-26 rework 로 무효화 | Phase 2d — 새 프레임워크에서 재실행 예정 |
-| Phase 3 / 3b / 3d strict-threshold + 옵션 인식 결과 | ❌ 2026-04-26 rework 로 무효화 | 모두 강제 커밋 fallback 위에 빌드 |
-| Phase 4 Scope B HAL 리더보드 분석 | ✅ | 디스크 산출물 보존 (`runs/hal_leaderboard/`, figures); ㉝ finding 항목은 제거되었고, 새 번호 (Phase G)에서 재도입 예정 |
-| Phase 5 paper outline | ❌ 2026-04-26 rework 로 무효화 | 제거; Phase G 에서 새 outline |
-| GAIA cross-domain (Scope A) | ❌ | Phase 4 (여전히 pending) |
+| **Phase A** — 무효화 산출물 cleanup (runs / figures / insights / designs) | ✅ 2026-04-26 | `docs/insights/insights{,_ko}.md` reset notice, 이전 12 findings ㉓–㉞ 제거 |
+| **Phase B** — code refactor (env, agents, oracle 제거, scripts) | ✅ 2026-04-26 | `WebShopEnv` invalid-action no-op + no-fallback; 6 agents (vanilla, budget_prompt, image_blind, rule_based, hybrid, hybrid_option_aware); `OptionAwareCommitter` 가 primitive utility 로 재구성 |
+| **Phase C** — 새 baseline + vanilla budget sweep | ✅ 2026-04-26 | 3 condition × 6 budget × n=100 (sweep_phase_c); finding ② 작성 |
+| **Phase D** — 4-architecture comparison @ B=15 | ✅ 2026-04-26 | rule_based / hybrid / hybrid_option_aware / vanilla × n=100 (arch_comparison); finding ① 작성 |
+| **Phase E** — ablation (image-blind, mechanism, cohort) | ✅ 2026-04-26 | findings ③ ④ ⑤ (paired image_blind, step-1 action breakdown, cohort split) |
+| **Phase F** — HAL leaderboard sanity (preserved) | ✅ 2026-04-26 | 보존된 `runs/hal_leaderboard/` (framework-independent) 위 finding ⑥ |
+| **Phase G** — docs rebuild (insights ①–⑥, roadmap, project, paper outline, README) | 🟡 진행 중 | G1 EN insights twin 완료; G3 project Part 3+4 완료; G4 paper_outline (KO+EN) 완료; G2 roadmap (이 문서) 진행 중 |
+| **Phase H** — final verify + handoff (cross-reference grep, branch cleanup) | ⏳ 대기 | `feat/env-step-budget` main merge 전 마지막 sanity pass |
+| GAIA cross-domain (Phase 4 Scope A — controlled budget sweep on GAIA) | ❌ | Optional future work; paper 에는 Phase F1 observational 분석으로 충분 |
 
 ---
 
@@ -53,19 +52,33 @@
 
 ## 3. Phase 로드맵
 
-> **2026-04-26 리셋**: 상세 phase 로드맵은 B-as-env-step rework 로 wholesale 무효화됨.
-> 새 프레임워크의 phase 계획은 `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` (Phase A–H) 에 위치.
-> 이 섹션은 새 프레임워크의 phase 요약으로 Phase G 에서 재구성 예정.
+새 프레임워크의 상세 phase 계획: `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` (Phase A–H). 위 Section 1 이 status 추적. Phase C–F 가 *실험* phase, G–H 가 *문서화 + handoff*.
+
+| Phase | 주제 | 산출 (link) |
+|---|---|---|
+| A | 무효화 산출물 cleanup (runs / figures / insights ㉓–㉞ / designs) | `docs/insights/insights{,_ko}.md` reset notice |
+| B | Code refactor (`WebShopEnv` no-fallback, 6 agents, oracle 제거) | `src/agent_budget_eval/`, `tests/` |
+| C | Vanilla budget sweep (vanilla / budget_prompt / image_blind × 6 budgets × n=100) | `runs/sweep_phase_c/` + finding ② |
+| D | 4-architecture comparison @ B=15 × n=100 | `runs/arch_comparison/` + finding ① |
+| E | Ablation (image-blind paired, step-1 action breakdown, cohort split) | findings ③ ④ ⑤ |
+| F | HAL GAIA leaderboard sanity (preserved, framework-independent) | `runs/hal_leaderboard/` + finding ⑥ |
+| G | Docs rebuild (insights ①–⑥, roadmap, project Part 3+4, paper outline, README) | 이 섹션 + `docs/insights/`, `references/`, `docs/experiments/paper_outline{,_ko}.md`, `README.md` |
+| H | Final verify + handoff (cross-reference grep, branch cleanup) | main merge |
 
 ---
 
 ## 4. 인사이트 발굴 backlog
 
-> **2026-04-26 리셋**: 인사이트 발굴 backlog 비움. 새 B-as-env-step 프레임워크 하에서 Phase G 에서 새 entry 가 채워질 예정.
+Phase G 의 6 finding ①–⑥ 가 paper 의 main result 를 이미 cover. 아래 backlog 는 각 finding 의 master record 를 가리켜 follow-up 작업의 시작점.
 
 | # | 행동 | 산출 | Phase |
 |---|---|---|---|
-| _empty_ | _Phase G 에서 재채움 예정_ | | |
+| ① | HybridOptionAware Pareto-dominance @ B=15 | [insights.md ①](../docs/insights/insights.md), [insights_ko.md ①](../docs/insights/insights_ko.md) | D |
+| ② | Vanilla 가 모든 budget 에서 broken; budget_prompt 가 ~22 % cap | [insights.md ②](../docs/insights/insights.md), [insights_ko.md ②](../docs/insights/insights_ko.md) | C |
+| ③ | Image-blind: paired Δ ≈ 0, 64 % token saving | [insights.md ③](../docs/insights/insights.md), [insights_ko.md ③](../docs/insights/insights_ko.md) | E |
+| ④ | Vanilla step-1 action: 30 % search / 70 % click_asin / 0 % buy_now | [insights.md ④](../docs/insights/insights.md), [insights_ko.md ④](../docs/insights/insights_ko.md) | E |
+| ⑤ | Cohort split (easy 16 / hard 84): budget 으로 gap 안 좁아짐 | [insights.md ⑤](../docs/insights/insights.md), [insights_ko.md ⑤](../docs/insights/insights_ko.md) | E |
+| ⑥ | HAL GAIA: 26/32 Pareto-dominated, 6/6 frontier 가 leaner framework | [insights.md ⑥](../docs/insights/insights.md), [insights_ko.md ⑥](../docs/insights/insights_ko.md) | F |
 
 ---
 
@@ -83,7 +96,7 @@
 
 ## 6. 다음 단위 작업 (now-doing)
 
-`docs/experiments/2026_04_26_env_step_rework_plan_ko.md` 의 Phase A–H 를 순서대로 실행.
+**Phase G** — docs rebuild (G1–G5 가 2026-04-26 저녁까지 완료; G6 optional). **Phase H** — final verification + cross-reference grep + branch cleanup, 그리고 `feat/env-step-budget` 을 main 으로 merge.
 
 ---
 
@@ -111,3 +124,5 @@
 | 2026-04-25 | ㉞ Cohort-stratified ㉘ 분석. `scripts/analyze_iteration_harm_by_cohort.py` 가 Phase 3b paired 비교를 Phase 1 의 zi-known/zi-unknown cohort 로 split. **Worse-rate 가 cohort-invariant** (zi-known 22/35 = 63%, zi-unknown 15/23 = 65%) — iteration 의 *direction* of harm 이 uniform. **그러나 zi-unknown 에서 harm magnitude 가 ~2× 크다** (mean reward drop −0.13 vs zi-known 의 −0.07, B=2/4/8 에서 일관). Heritage ⑪ ("iteration 이 hard goal 을 saves") 는 *direction-refuted*: iteration 이 hard goal 도 hurt, n=30 cohort 의 작은 statistical resolution 때문에 검출만 안 될 뿐. Per-cohort sign test 는 개별적으로 NS (p≈0.18); aggregate ㉘ 결과가 유의 (p≈0.05). ㉞ 가 `insights{,_ko}.md` 에 landed; findings overview 노트북 확장; README 가 ㉓–㉞ 로 업데이트. |
 | 2026-04-25 | Phase 5 paper outline draft (`docs/experiments/phase5_paper_outline{,_ko}.md`). Heritage 18 findings + 12 agent-loop findings 를 EMNLP 2026 용 9-10 페이지 Section 1-7 구조로 organize. Working title (권장): "Iteration is noise: Pareto-optimal stopping for VLM agents". Page-one figure: `phase2_pareto.png` 옆에 `hal_leaderboard_pareto.png` (controlled WebShop + in-the-wild GAIA cross-benchmark replication). Prose drafting 전 5 가지 open questions 식별 (title commitment, Section 3 length, ⑮ refutation framing, ㉛ null result framing, Phase 4 Scope A urgency). Prose 없음; outline 만 — 논문 writing 자체는 future session 에 defer. |
 | 2026-04-26 | **B-as-env-step rework — phase 1/2/3/3b/3d 무효화, branch `feat/env-step-budget` 생성, 새출발.** 사용자가 이전 `B = max LLM 호출 수` + 결정론적 강제 커밋 fallback 방법론을 거부; B 는 이제 `env step count`, fallback 없음. Phase A 실행: 무효화된 `runs/` 산출물 삭제 (보존: `runs/phase0e_baseline/` + `runs/hal_leaderboard/`), 무효화된 figures 삭제 (보존: phase0e 3개 + hal_leaderboard 2개), 12 findings ㉓–㉞ 가 `docs/insights/insights{,_ko}.md` 에서 제거되고 reset notice 추가, phase 1 sufficiency-oracle design + phase 2 budget-conditioning design + phase 5 paper outline 제거 (보존: phase 4 GAIA design + rework 계획), `references/project{,_ko}.md` Part 3 wholesale 교체 + Part 2 contribution #2 삭제 + Part 2 contribution #3 약화 + Part 4 title candidates 제거, `references/roadmap{,_ko}.md` reset. 새 프레임워크의 findings 는 Phase G 에서 ① 부터 시작. |
+| 2026-04-26 | **새 프레임워크 하 Phase B–F 실행 (6 finding ①–⑥ landed).** Phase B refactor: `WebShopEnv` invalid-action no-op + no-fallback; 6 agents (vanilla, budget_prompt, image_blind, rule_based, hybrid, hybrid_option_aware); `OptionAwareCommitter` 가 primitive utility 로 재구성. Phase C budget sweep (3 condition × 6 budget × n=100): finding ②. Phase D 4-architecture comparison @ B=15 × n=100: finding ① (headline — vanilla 9 % loose / 24 k tokens vs HybridOptionAware 95 % loose / 178 tokens, paired sign-test p=4.6 × 10⁻¹⁶). Phase E ablation: findings ③ image-blind paired Δ ≈ 0 / 64 % token saving, ④ vanilla step-1 action breakdown 30/70 search/click_asin with 0 % buy_now, ⑤ cohort split direction-refute heritage ⑪. Phase F preserved HAL GAIA 분석: finding ⑥ (26/32 Pareto-dominated, 6/6 frontier leaner framework). |
+| 2026-04-26 | **Phase G — docs rebuild.** G1: `docs/insights/insights.md` EN twin 작성 (KO master 의 ①–⑥ + cumulative conclusion 번역). G3: `references/project{,_ko}.md` Part 3 가 Phase C–F 의 구체 prose 로 채워짐; Part 4 working title 이 "Cost-of-pass for VLM agents: a Pareto evaluation of architecture choices on WebShop" 로 commit (백업 후보 2 개 retain). G4: `docs/experiments/paper_outline{,_ko}.md` result-dependent 섹션 채움 (Section 5 가 architecture-first 로 재정렬, Section 7 discussion 작성), EN twin 생성. G2 (이 commit): roadmap Section 1 이 Phase A–H rows 로 재구성, Section 4 backlog 가 ①–⑥ 로 재채움, history entry 추가. G5 (다음): README headline-findings 섹션. G6 optional notebook walkthrough. |

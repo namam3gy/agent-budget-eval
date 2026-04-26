@@ -2,13 +2,13 @@
 
 > Living progress-tracking document. **The paper-scope plan lives in [`project.md`](./project.md)** (near-immutable reference); this document tracks how far we've come relative to that plan + next unit of work + insight-mining actions. Updated whenever there is a meaningful change.
 
-Last updated: 2026-04-26 (B-as-env-step rework reset)
+Last updated: 2026-04-26 (B-as-env-step rework, Phase G docs rebuild)
 
 ---
 
 ## 0. One-line summary
 
-Project initialized after pivoting from `vlm_budget_eval/` (single-image MCQ, 18 findings ⑤–㉒). The pivot moves the experimental surface to multi-step agent loops on WebShop, where inference cost actually lives. Nothing is implemented yet — Phase 0 lays down the env wrapper and the first baseline.
+The B-as-env-step rework (2026-04-26) replaced the prior `B = LLM-call count + forced-commit fallback` framework with `B = env step count, no fallback`. Six new findings ①–⑥ landed under the new framework on WebShop and HAL GAIA. Headline: HybridOptionAware (1 LLM call + deterministic option matching) Pareto-dominates the vanilla LLM-driven agent by ~1,460× on cost-of-pass(loose).
 
 ---
 
@@ -17,22 +17,21 @@ Project initialized after pivoting from `vlm_budget_eval/` (single-image MCQ, 18
 | Item | Status | Notes |
 |---|---|---|
 | Repo skeleton | ✅ | `uv init` complete; folder layout matches `vlm_budget_eval/` conventions |
-| `references/project.md` (frozen plan) | ⚠️ | Part 3 invalidated by 2026-04-26 rework; Parts 1/2/4 partially weakened |
-| `references/project_ko.md` | ⚠️ | Korean twin (Rule 7) — same status |
-| `references/roadmap.md` (this doc) | ✅ | living tracker (resetting under rework) |
+| `references/project.md` (paper plan) | ✅ | Part 3 filled with new framework outcome, Part 4 title committed |
+| `references/project_ko.md` | ✅ | Korean twin (Rule 7) |
+| `references/roadmap.md` (this doc) | ✅ | living tracker |
 | `references/roadmap_ko.md` | ✅ | Korean twin |
 | `CLAUDE.md` | ✅ | Project-specific rules + heritage from `vlm_budget_eval/` |
 | Memory rules | ✅ | Carried over from `vlm_budget_eval/` |
-| WebShop env install | ✅ | Phase 0 (preserved — framework-independent) |
-| Vanilla baseline (Phase 0e, max_steps=15, no fallback) | ✅ | Already consistent with new framework — preserved |
-| Sufficiency-point oracle | ❌ invalidated by 2026-04-26 rework | Forced-commit fallback no longer exists |
-| Budget-conditional policy (old framework) | ❌ invalidated by 2026-04-26 rework | Phase 2 — to be redefined |
-| Pareto curve on WebShop (old framework) | ❌ invalidated by 2026-04-26 rework | Phase 2 — to be regenerated |
-| Image-blind ablation (old framework) | ❌ invalidated by 2026-04-26 rework | Phase 2d — to be redone under new framework |
-| Phase 3 / 3b / 3d strict-threshold + option-aware results | ❌ invalidated by 2026-04-26 rework | All built on forced-commit fallback |
-| Phase 4 Scope B HAL leaderboard analysis | ✅ | Disk artifacts preserved (`runs/hal_leaderboard/`, figures); finding ㉝ entry removed and will be reintroduced under new numbering in Phase G |
-| Phase 5 paper outline | ❌ invalidated by 2026-04-26 rework | Removed; new outline in Phase G |
-| GAIA cross-domain (Scope A) | ❌ | Phase 4 (still pending) |
+| **Phase A** — cleanup (invalidated runs / figures / insights / designs) | ✅ 2026-04-26 | Reset notice in `docs/insights/insights{,_ko}.md`, prior 12 findings ㉓–㉞ removed |
+| **Phase B** — code refactor (env, agents, oracle removal, scripts) | ✅ 2026-04-26 | `WebShopEnv` invalid-action no-op + no-fallback; 6 agents (vanilla, budget_prompt, image_blind, rule_based, hybrid, hybrid_option_aware); `OptionAwareCommitter` recast as primitive utility |
+| **Phase C** — new baseline + vanilla budget sweep | ✅ 2026-04-26 | 3 conditions × 6 budgets × n=100 (sweep_phase_c); finding ② written |
+| **Phase D** — 4-architecture comparison @ B=15 | ✅ 2026-04-26 | rule_based / hybrid / hybrid_option_aware / vanilla × n=100 (arch_comparison); finding ① written |
+| **Phase E** — ablations (image-blind, mechanism, cohort) | ✅ 2026-04-26 | Findings ③ ④ ⑤ (paired image_blind, step-1 action breakdown, cohort split) |
+| **Phase F** — HAL leaderboard sanity (preserved) | ✅ 2026-04-26 | Finding ⑥ from preserved `runs/hal_leaderboard/` (framework-independent) |
+| **Phase G** — docs rebuild (insights ①–⑥, roadmap, project, paper outline, README) | 🟡 in progress | G1 EN insights twin done; G3 project Part 3+4 done; G4 paper_outline (KO+EN) done; G2 roadmap (this) in progress |
+| **Phase H** — final verify + handoff (cross-reference grep, branch cleanup) | ⏳ pending | Last sanity pass before merging `feat/env-step-budget` to main |
+| GAIA cross-domain (Phase 4 Scope A — controlled budget sweep on GAIA) | ❌ | Optional future work; Phase F1 observational analysis suffices for paper |
 
 ---
 
@@ -53,19 +52,33 @@ All four predictions are concrete enough that the first-pass results in the new 
 
 ## 3. Phase roadmap
 
-> **2026-04-26 reset**: The detailed phase roadmap was wholesale invalidated by the B-as-env-step rework.
-> The new framework's phase plan lives in `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` (Phases A–H).
-> This section will be repopulated in Phase G with the new framework's phase summaries.
+The new framework's detailed phase plan: `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` (Phases A–H). Section 1 above tracks status. Phases C–F are the *experiment* phases, G–H are *documentation + handoff*.
+
+| Phase | Topic | Output (link) |
+|---|---|---|
+| A | Cleanup of invalidated artifacts (runs / figures / insights ㉓–㉞ / designs) | reset notices in `docs/insights/insights{,_ko}.md` |
+| B | Code refactor (`WebShopEnv` no-fallback, 6 agents, oracle removal) | `src/agent_budget_eval/`, `tests/` |
+| C | Vanilla budget sweep (vanilla / budget_prompt / image_blind × 6 budgets × n=100) | `runs/sweep_phase_c/` + finding ② |
+| D | 4-architecture comparison @ B=15 × n=100 | `runs/arch_comparison/` + finding ① |
+| E | Ablations (image-blind paired, step-1 action breakdown, cohort split) | findings ③ ④ ⑤ |
+| F | HAL GAIA leaderboard sanity (preserved, framework-independent) | `runs/hal_leaderboard/` + finding ⑥ |
+| G | Docs rebuild (insights ①–⑥, roadmap, project Part 3+4, paper outline, README) | this section + `docs/insights/`, `references/`, `docs/experiments/paper_outline{,_ko}.md`, `README.md` |
+| H | Final verify + handoff (cross-reference grep, branch cleanup) | merge to main |
 
 ---
 
 ## 4. Insight-mining backlog
 
-> **2026-04-26 reset**: Insight-mining backlog cleared. New entries will accrue in Phase G under the new B-as-env-step framework.
+The 6 findings ①–⑥ from Phase G already cover the paper's main results. Backlog rows below point at each finding's master record for any follow-up work.
 
 | # | Action | Output | Phase |
 |---|---|---|---|
-| _empty_ | _to be repopulated in Phase G_ | | |
+| ① | HybridOptionAware Pareto-dominance @ B=15 | [insights.md ①](../docs/insights/insights.md), [insights_ko.md ①](../docs/insights/insights_ko.md) | D |
+| ② | Vanilla broken across all budgets; budget_prompt capped at ~22 % | [insights.md ②](../docs/insights/insights.md), [insights_ko.md ②](../docs/insights/insights_ko.md) | C |
+| ③ | Image-blind: paired Δ ≈ 0, 64 % token saving | [insights.md ③](../docs/insights/insights.md), [insights_ko.md ③](../docs/insights/insights_ko.md) | E |
+| ④ | Vanilla step-1 action: 30 % search / 70 % click_asin / 0 % buy_now | [insights.md ④](../docs/insights/insights.md), [insights_ko.md ④](../docs/insights/insights_ko.md) | E |
+| ⑤ | Cohort split (easy 16 / hard 84): budget does not close gap | [insights.md ⑤](../docs/insights/insights.md), [insights_ko.md ⑤](../docs/insights/insights_ko.md) | E |
+| ⑥ | HAL GAIA: 26/32 Pareto-dominated, 6/6 frontier leaner framework | [insights.md ⑥](../docs/insights/insights.md), [insights_ko.md ⑥](../docs/insights/insights_ko.md) | F |
 
 ---
 
@@ -83,7 +96,7 @@ All four predictions are concrete enough that the first-pass results in the new 
 
 ## 6. Next unit of work (now-doing)
 
-Execute `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` Phases A–H sequentially.
+**Phase G** — docs rebuild (G1–G5 done by 2026-04-26 evening; G6 optional). **Phase H** — final verification + cross-reference grep + branch cleanup, then merge `feat/env-step-budget` to main.
 
 ---
 
@@ -111,3 +124,5 @@ Execute `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` Phases A–H se
 | 2026-04-25 | ㉞ Cohort-stratified ㉘ analysis. `scripts/analyze_iteration_harm_by_cohort.py` splits the Phase 3b paired comparison by Phase 1's zi-known/zi-unknown cohort. **Worse-rate is roughly cohort-invariant** (zi-known 22/35 = 63%, zi-unknown 15/23 = 65%) — iteration's *direction* of harm is uniform. **But harm magnitude is ~2× larger on zi-unknown** (mean reward drop −0.13 vs −0.07 on zi-known, persistent across B=2/4/8). Heritage ⑪ ("iteration saves hard goals") is *direction-refuted*: iteration hurts hard goals too, just with smaller statistical resolution due to n=30 cohort. Per-cohort sign tests are NS individually (p≈0.18); the aggregate ㉘ result is significant (p≈0.05). ㉞ landed in `insights{,_ko}.md`; findings overview notebook extended; README updated with ㉓–㉞. |
 | 2026-04-25 | Phase 5 paper outline draft (`docs/experiments/phase5_paper_outline{,_ko}.md`). Organizes 18 heritage findings + 12 agent-loop findings into a 9-10 page Section 1-7 structure for EMNLP 2026. Working title (recommended): "Iteration is noise: Pareto-optimal stopping for VLM agents". Page-one figure: `phase2_pareto.png` side-by-side with `hal_leaderboard_pareto.png` (controlled WebShop + in-the-wild GAIA cross-benchmark replication). Identifies 5 open questions before prose drafting (title commitment, Section 3 length, ⑮ refutation framing, ㉛ null result framing, Phase 4 Scope A urgency). No prose; outline only — paper writing itself is deferred to a future session. |
 | 2026-04-26 | **B-as-env-step rework — phases 1/2/3/3b/3d invalidated, branch `feat/env-step-budget` created, fresh start.** The user rejected the prior `B = max LLM call count` + deterministic forced-commit fallback methodology; B is now `env step count` with no fallback. Phase A executed: invalidated `runs/` artifacts deleted (preserved: `runs/phase0e_baseline/` and `runs/hal_leaderboard/`), invalidated figures deleted (preserved: 3 phase0e + 2 hal_leaderboard), 12 findings ㉓–㉞ removed from `docs/insights/insights{,_ko}.md` with reset notice, phase 1 sufficiency-oracle design + phase 2 budget-conditioning design + phase 5 paper outline removed (preserved: phase 4 GAIA design + the rework plan), `references/project{,_ko}.md` Part 3 wholesale replaced + Part 2 contribution #2 deleted + Part 2 contribution #3 weakened + Part 4 title candidates removed, `references/roadmap{,_ko}.md` reset. New framework's findings start at ① in Phase G. |
+| 2026-04-26 | **Phases B–F executed under the new framework (6 findings ①–⑥ landed).** Phase B refactor: `WebShopEnv` invalid-action no-op + no-fallback; 6 agents (vanilla, budget_prompt, image_blind, rule_based, hybrid, hybrid_option_aware); `OptionAwareCommitter` recast as primitive utility. Phase C budget sweep (3 conditions × 6 budgets × n=100): finding ②. Phase D 4-architecture comparison @ B=15 × n=100: finding ① (the headline — vanilla 9 % loose / 24 k tokens vs HybridOptionAware 95 % loose / 178 tokens, paired sign-test p=4.6 × 10⁻¹⁶). Phase E ablations: findings ③ image-blind paired Δ ≈ 0 / 64 % token saving, ④ vanilla step-1 action breakdown 30/70 search/click_asin with 0 % buy_now, ⑤ cohort split direction-refute heritage ⑪. Phase F preserved HAL GAIA analysis: finding ⑥ (26/32 Pareto-dominated, 6/6 frontier leaner framework). |
+| 2026-04-26 | **Phase G — docs rebuild.** G1: `docs/insights/insights.md` EN twin written (translates KO master with ①–⑥ + cumulative conclusion). G3: `references/project{,_ko}.md` Part 3 filled with concrete prose for Phases C–F; Part 4 working title committed to "Cost-of-pass for VLM agents: a Pareto evaluation of architecture choices on WebShop" (two backup candidates retained). G4: `docs/experiments/paper_outline{,_ko}.md` filled in result-dependent sections (Section 5 reordered architecture-first, Section 7 discussion written), EN twin created. G2 (this commit): roadmap Section 1 restructured to Phase A–H rows, Section 4 backlog re-populated with ①–⑥, history entry added. G5 (next): README headline-findings section. G6 optional notebook walkthrough. |
