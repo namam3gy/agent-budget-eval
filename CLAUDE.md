@@ -41,13 +41,38 @@ configs/                       # YAML run configs
 tests/                         # unit/integration tests
 ```
 
+## Methodology framework (2026-04-26 reset)
+
+The project was rebooted on 2026-04-26 to a cleaner methodology after an earlier framework was identified as misleading:
+
+- **B (budget) = number of env steps**, NOT number of LLM calls. One LLM call per env step in normal agents; rule-based or hybrid agents reuse the same env-step counter.
+- **No fallback**: if the agent doesn't reach `buy_now` within B env steps, the task fails (reward 0). There is no automatic deterministic stopping.
+- **Invalid action → no-op**: if the model emits an action that isn't valid in the current state (e.g., clicking a non-existent ASIN), the env returns the unchanged observation with `info.invalid=True`, but the env-step counter still ticks. Models pay for their mistakes.
+- **Infeasible cells excluded**: B = 1, 2 are excluded from sweeps (no agent can possibly reach buy_now in fewer than 3 env steps).
+
+The full reset plan + new phase structure: [`docs/experiments/2026_04_26_env_step_rework_plan_ko.md`](./docs/experiments/2026_04_26_env_step_rework_plan_ko.md). All findings ㉓–㉞ from the prior framework were invalidated; new framework's findings will be numbered ① ② … starting in Phase G.
+
 ## Running
 
-The project is set up but not yet implemented. Phase 0 work (per ROADMAP) lays down the WebShop env wrapper and the first baseline.
-
 ```bash
-uv sync --extra model --extra webshop
-# Phase 0 commands will land here as scripts/ accrues content.
+uv sync
+
+# Long-running servers (background)
+scripts/start_webshop_server.sh &      # bridge :8765
+VLLM_GPU_UTIL=0.35 scripts/start_vllm.sh &  # vllm :8001 on GPU 1
+
+# Smoke test
+CUDA_VISIBLE_DEVICES=1 uv run python scripts/run_vanilla_smoke.py \
+    --n-tasks 2 --env-step-budget 8
+
+# Phase C — vanilla budget sweep (~60 min)
+bash scripts/run_budget_sweep.sh
+
+# Phase D — 4-architecture comparison (~15 min)
+bash scripts/run_architecture_comparison.sh
+
+# All Phase C+E+F analyses (~5 min, no GPU)
+bash scripts/post_sweep_automation.sh
 ```
 
 ## Conventions
