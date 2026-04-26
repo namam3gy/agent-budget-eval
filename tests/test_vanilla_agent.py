@@ -236,10 +236,12 @@ def test_vanilla_agent_invalid_action_consumes_budget():
         agent = VanillaAgent(env=env, client=client, env_step_budget=5)
         ep = agent.run_episode(session="0")
         assert ep.env_step_count == 5
-        # All 5 steps should be invalid since the action never matches a
-        # clickable on the home page.
-        assert ep.invalid_action_count >= 4, (
-            f"expected ~5 invalid steps, got {ep.invalid_action_count}"
+        # All 5 steps must be invalid: the action parses cleanly so the agent
+        # never falls back, and the env rejects it on every step because no
+        # FAKE_ASIN clickable exists. Tight equality catches any silent slip
+        # (e.g. fallback path being taken on parse failures).
+        assert ep.invalid_action_count == 5, (
+            f"expected exactly 5 invalid steps, got {ep.invalid_action_count}"
         )
         assert ep.terminated_by == "budget_exhausted"
     finally:
