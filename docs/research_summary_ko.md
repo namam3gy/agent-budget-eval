@@ -21,9 +21,10 @@
 
 **한 그림으로 보여주는 핵심 결과** — 두 개의 완전히 다른 벤치마크
 (WebShop budget sweep 와 GAIA leaderboard) 에서 같은 모양의 Pareto curve.
-왼쪽-아래 (적은 cost + 높은 성공률) 가 좋은 영역인데, **가장 적게 iterate
+왼쪽-위 (적은 cost + 높은 성공률) 가 좋은 영역인데, **가장 적게 iterate
 하는 점 (B=1 또는 leaner framework) 이 항상 frontier 에 있고, 더 많이
-iterate 하는 모든 점은 우상단으로 dominated 됨**:
+iterate 하는 모든 점은 cost 가 수 배–수십 배 증가해도 성공률 차이는
+±0.02 이내 — cost-of-pass 관점에서 dominated 됨**:
 
 | WebShop (controlled budget sweep) | GAIA (in-the-wild leaderboard) |
 |---|---|
@@ -135,7 +136,7 @@ reward 를 줄 수 있었는지를 측정. 결과:
 
 ![Phase 2 Pareto curve](figures/phase2_pareto.png)
 
-*그림 3 (이 프로젝트의 headline 그림): cost vs success rate Pareto 곡선. X = 평균 토큰/episode (log), Y = loose-threshold 성공률. **B=1 + fallback (왼쪽 끝점) 이 가장 효율적**, 모든 더 큰 B 는 우상단으로 이동 — 더 비싸고 같거나 더 나쁜 성공률.*
+*그림 3 (이 프로젝트의 headline 그림): cost vs success rate Pareto 곡선. X = 평균 토큰/episode (log), Y = loose-threshold 성공률. **B=1 + fallback (왼쪽 끝점) 이 cost-of-pass 관점에서 가장 효율적** — `hard_truncation` 에서는 B 가 클수록 성공률이 살짝 *떨어지고* (0.94 → 0.90), `budget_prompt` 에서는 B=2/8 이 +0.02 더 높지만 cost 가 ~10× 라 dominated.*
 
 ![Phase 2 tokens vs budget](figures/phase2_tokens_vs_budget.png)
 
@@ -185,7 +186,7 @@ Phase 3 의 질문.
 
 ![Phase 3b Pareto strict](figures/phase3b_pareto_strict.png)
 
-*그림 7: strict threshold 의 Pareto curve. 다시 한 번 B=1 이 왼쪽-아래 구석 (cheap + accurate) 에 위치, 더 큰 B 는 우상단 (more expensive, no accuracy gain) 으로 이동.*
+*그림 7: strict threshold 의 Pareto curve. 다시 한 번 B=1 이 왼쪽-위 구석 (cheap + accurate) 에 위치, 더 큰 B 는 우하단 (more expensive, no accuracy gain) 으로 이동.*
 
 ![Phase 3b B=2 action stratification](figures/phase3b_b2_action_stratified.png)
 

@@ -85,7 +85,7 @@ The LLM's *marginal* contribution is **24 successes for ~30 k extra tokens — a
 **Plots:**
 
 ![Phase 2 Pareto curve](../figures/phase2_pareto.png)
-*cost-of-pass (loose) vs success rate, both conditions overlaid. Lower-left is better. **B=1 hard_truncation (leftmost point) sits on the frontier**.*
+*cost-of-pass (loose) vs success rate, both conditions overlaid. Upper-left is better. **B=1 hard_truncation (leftmost point) sits on the frontier**.*
 
 ![Phase 2 tokens vs budget](../figures/phase2_tokens_vs_budget.png)
 *tokens-per-episode rises near-linearly with B; success rate is roughly flat — so cost-of-pass scales near-exponentially.*

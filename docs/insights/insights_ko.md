@@ -85,7 +85,7 @@ LLM 의 *marginal* contribution 은 **추가 30 k 토큰으로 24 success 추가
 **Plots:**
 
 ![Phase 2 Pareto curve](../figures/phase2_pareto.png)
-*cost vs success, 두 조건 overlaid. 왼쪽 아래일수록 좋음. **B=1 hard_truncation (왼쪽 끝점) 이 frontier 에 위치**.*
+*cost vs success, 두 조건 overlaid. 왼쪽 위일수록 좋음. **B=1 hard_truncation (왼쪽 끝점) 이 frontier 에 위치**.*
 
 ![Phase 2 tokens vs budget](../figures/phase2_tokens_vs_budget.png)
 *episode 당 토큰 수가 B에 거의 선형으로 증가; 성공률은 평탄.*
