@@ -2,7 +2,7 @@
 
 Cost-aware sequential decision-making for VLM agents on web/GUI tasks.
 
-> **2026-04-26 reset**: framework changed from `B = LLM-call-count + forced-commit fallback` to `B = env-step-count, no fallback`. All Phase 1/2/3 results from the prior framework are invalidated. New experiment plan: [`docs/experiments/2026_04_26_env_step_rework_plan_ko.md`](./docs/experiments/2026_04_26_env_step_rework_plan_ko.md). Findings ① ② … from the new framework will land in `docs/insights/insights{,_ko}.md` once Phase G completes. The HAL leaderboard analysis at `runs/hal_leaderboard/` is framework-independent and remains valid.
+> **2026-04-26 status**: B-as-env-step rework complete on `feat/env-step-budget`. Six new findings ①–⑥ landed in `docs/insights/insights{,_ko}.md`. Headline: HybridOptionAware (1 LLM call + deterministic option matching) Pareto-dominates the vanilla LLM-driven agent by **~1,460×** on cost-of-pass(loose). The HAL leaderboard analysis at `runs/hal_leaderboard/` is framework-independent and is preserved as finding ⑥.
 
 **연구 질문**: 에이전트 프레임워크가 task 하나에 토큰을 무지막지하게 소비. 정보가 충분한데도 iterate하면서 낭비. **task 성공률을 잃지 않으면서 그 낭비를 측정·줄이는 방법은?**
 
@@ -13,12 +13,24 @@ Cost-aware sequential decision-making for VLM agents on web/GUI tasks.
 - **헤드라인 metric**: `cost-of-pass = total_tokens / n_successful_tasks` (Wang et al., 2508.02694) — budget sweep 전반의 Pareto curve.
 - **B의 의미**: env step 수 (LLM 호출 1번 = env step 1번; rule-based agent 도 env step 사용량 동일하게 셈).
 - **Fallback 폐지**: budget 안에 buy_now 못하면 task 실패 (reward 0).
-- **이전 프로젝트**: [`vlm_budget_eval/`](https://github.com/namam3gy/vlm-budget-eval) 의 single-image MCQ 18개 발견 (⑤–㉒) 이 motivation; 4 개 testable prediction (⑧ ⑪ ⑮ ㉒) 을 새 framework 안에서 재검증 예정.
+- **이전 프로젝트**: [`vlm_budget_eval/`](https://github.com/namam3gy/vlm-budget-eval) 의 single-image MCQ 18개 발견 (⑤–㉒) 이 motivation; 4 개 testable prediction (⑧ ⑪ ⑮ ㉒) 을 새 framework 안에서 재검증 — verdict 는 finding ②/③/⑤ 참조.
 
-자세한 paper plan: [`references/project_ko.md`](./references/project_ko.md) / [`project.md`](./references/project.md). (Part 3 는 Phase G 에서 새 framework 결과로 채워짐.)
+## Headline findings (new framework, 2026-04-26)
+
+- **① — Architecture dominates budget.** At B=15 × n=100, HybridOptionAware (1 LLM call + deterministic option matching) reaches loose 95 % / strict 50 % at 178 tokens/episode (cost-of-pass(strict) = 356); vanilla LLM-driven reaches loose 9 % at 24,580 tokens/episode (paired p=4.6 × 10⁻¹⁶ vs rule_based, p=6.0 × 10⁻²⁶ vs hybrid_option_aware).
+- **② — Vanilla broken at every B.** Across B ∈ {3, 4, 6, 8, 10, 15} × n=100 the vanilla agent's loose-success stays at 0–9 %; budget_prompt's "Remaining steps" hint plateaus at ~22 %. Heritage ⑮ "anti-calibration flip at B=3" — refute (smooth trend at the predicted point).
+- **③ — Image modality contributes ~0 reward.** image_blind vs vanilla paired Δ ≈ 0 at every B; image stripping saves 24–64 % tokens. Heritage ㉒ "vanilla abstention is image-content blind" — strongly corroborated.
+- **④ — Vanilla never tries to commit.** Step-1 LLM action distribution: 30 % search / 70 % click_asin / **0 % buy_now** / 0 % click_option. Heritage ⑧ "model fails to recognize 'I already know'" — strongly corroborated.
+- **⑤ — Budget does not close the easy/hard gap.** Easy cohort (n=16) earns 1.5–2× higher reward than hard (n=84) in every condition. Heritage ⑪ "saves hard" — direction-refute.
+- **⑥ — HAL GAIA leaderboard cross-domain replication.** 26/32 (81 %) Pareto-dominated; 6/6 frontier points are the leaner framework (HAL Generalist); same-model paired (15 LLMs) leaner wins cost-of-pass on 14/15 (median 3.3× advantage).
+
+**Punchline.** On WebShop, agent *architecture* matters more than agent *budget*: HybridOptionAware (1 LLM call + rule + option matching) achieves strict 50 % / loose 95 % at 178 tokens, dominating vanilla full-LLM-driven (loose 9 %, 24,580 tokens) by **~1,460×** on cost-of-pass(loose). The HAL GAIA leaderboard shows the same pattern at framework level.
+
+자세한 paper plan: [`references/project_ko.md`](./references/project_ko.md) / [`project.md`](./references/project.md).
 진행 추적: [`references/roadmap_ko.md`](./references/roadmap_ko.md) / [`roadmap.md`](./references/roadmap.md).
 발견: [`docs/insights/insights_ko.md`](./docs/insights/insights_ko.md) / [`insights.md`](./docs/insights/insights.md).
-실행 plan (Phase A–H): [`docs/experiments/2026_04_26_env_step_rework_plan_ko.md`](./docs/experiments/2026_04_26_env_step_rework_plan_ko.md).
+Paper outline: [`docs/experiments/paper_outline.md`](./docs/experiments/paper_outline.md) / [`paper_outline_ko.md`](./docs/experiments/paper_outline_ko.md).
+Rework execution plan (Phase A–H): [`docs/experiments/2026_04_26_env_step_rework_plan_ko.md`](./docs/experiments/2026_04_26_env_step_rework_plan_ko.md).
 
 ## Quick start
 
