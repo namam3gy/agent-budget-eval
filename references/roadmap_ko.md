@@ -2,7 +2,7 @@
 
 > 살아 있는 진행 추적 문서. **paper-scope 계획은 [`project_ko.md`](./project_ko.md)** (변경 금지에 가까운 reference), 이 문서는 그 계획 대비 현재 어디까지 왔는지 + 다음 단위 작업 + 인사이트 발굴 액션을 정리한다. 의미 있는 변화가 있을 때마다 업데이트.
 
-마지막 업데이트: 2026-04-25 (Phase 2 + 3 완전히 닫힘; ㉘–㉛ landed; 누적 결론: WebShop 에서 agent loop 는 잘못된 추상화)
+마지막 업데이트: 2026-04-26 (B-as-env-step rework reset)
 
 ---
 
@@ -17,23 +17,28 @@
 | 항목 | 상태 | 비고 |
 |---|---|---|
 | Repo 골격 | ✅ | `uv init` 완료; 폴더 layout이 `vlm_budget_eval/` 컨벤션과 일치 |
-| `references/project.md` (frozen plan) | ✅ | cost-of-pass framing, WebShop primary, GAIA cross-domain |
-| `references/project_ko.md` | ✅ | Korean twin (Rule 7) |
-| `references/roadmap.md` (이 문서) | ✅ | living tracker |
+| `references/project.md` (frozen plan) | ⚠️ | Part 3 가 2026-04-26 rework 로 무효화; Part 1/2/4 부분 약화 |
+| `references/project_ko.md` | ⚠️ | Korean twin (Rule 7) — 동일 상태 |
+| `references/roadmap.md` (이 문서) | ✅ | living tracker (rework 하에서 reset 중) |
 | `references/roadmap_ko.md` | ✅ | Korean twin |
 | `CLAUDE.md` | ✅ | 프로젝트-specific 규칙 + `vlm_budget_eval/` heritage |
-| Memory 규칙 | ⚠️ | 이 세션에 셋업 예정 |
-| WebShop env 설치 | ✅ | Phase 0 |
-| Vanilla baseline | ✅ | Phase 0e |
-| Sufficiency-point oracle | ✅ | Phase 1 (㉓) |
-| Budget-conditional policy | ✅ | Phase 2 (㉔, ㉕) |
-| WebShop Pareto 곡선 | ✅ | Phase 2 (㉔) |
-| Image-blind ablation | ✅ | Phase 2d (㉖) |
-| GAIA cross-domain | ❌ | Phase 4 |
+| Memory 규칙 | ✅ | `vlm_budget_eval/` 에서 carry-over |
+| WebShop env 설치 | ✅ | Phase 0 (보존 — 프레임워크 독립) |
+| Vanilla baseline (Phase 0e, max_steps=15, no fallback) | ✅ | 새 프레임워크와 이미 일치 — 보존 |
+| Sufficiency-point oracle | ❌ 2026-04-26 rework 로 무효화 | 강제 커밋 fallback 더 이상 존재 안 함 |
+| Budget-conditional policy (옛 프레임워크) | ❌ 2026-04-26 rework 로 무효화 | Phase 2 — 재정의 예정 |
+| WebShop Pareto 곡선 (옛 프레임워크) | ❌ 2026-04-26 rework 로 무효화 | Phase 2 — 재생성 예정 |
+| Image-blind ablation (옛 프레임워크) | ❌ 2026-04-26 rework 로 무효화 | Phase 2d — 새 프레임워크에서 재실행 예정 |
+| Phase 3 / 3b / 3d strict-threshold + 옵션 인식 결과 | ❌ 2026-04-26 rework 로 무효화 | 모두 강제 커밋 fallback 위에 빌드 |
+| Phase 4 Scope B HAL 리더보드 분석 | ✅ | 디스크 산출물 보존 (`runs/hal_leaderboard/`, figures); ㉝ finding 항목은 제거되었고, 새 번호 (Phase G)에서 재도입 예정 |
+| Phase 5 paper outline | ❌ 2026-04-26 rework 로 무효화 | 제거; Phase G 에서 새 outline |
+| GAIA cross-domain (Scope A) | ❌ | Phase 4 (여전히 pending) |
 
 ---
 
 ## 2. `vlm_budget_eval/` heritage — 테스트할 예측
+
+> **2026-04-26 리셋**: 새 B-as-env-step 프레임워크 하에서 verification 보류. 이전 프레임워크에서 이 예측들을 다룬 12 findings ㉓–㉞ 는 무효화됨. 아래 네 예측은 여전히 우리가 테스트하고 싶은 heritage 이지만, fallback 없이 + B = env step 으로 재실행 예정.
 
 이전 프로젝트의 18 findings ⑤–㉒는 agent loop에서 같은 wasteful behavior를 *예측*만 하고 *테스트*는 하지 못했다. 가장 직접 transferable한 예측:
 
@@ -48,85 +53,19 @@
 
 ## 3. Phase 로드맵
 
-각 phase는 독립 deliverable. Phase 0–1은 학습 불필요; Phase 3는 학습 필요할 수 있음.
-
-### Phase 0 — Setup + 첫 vanilla baseline (목표: 3일)
-
-목표: WebShop 설치, 우리 action/observation 인터페이스로 wrap, 100 task에서 vanilla Qwen2.5-VL-7B 에이전트 1회 실행. step별 input/output token count과 task별 최종 reward 기록 가능 확인.
-
-**아키텍처 노트 (2026-04-25)**: WebShop의 2022년대 핀 (`torch==1.11.0`, `transformers==4.19.2`, `spacy==3.3.0` + Cython subdeps의 cp38 wheel drop)은 우리 Qwen2.5-VL 스택 (`torch>=2.6`, `transformers>=4.46`)과 같은 venv에 공존 불가. 따라서: WebShop은 자체 uv-managed Python 3.9.x venv (`/mnt/ddn/prod-runs/thyun.park/src/WebShop/.venv/`)에서 portable Adoptium Temurin JDK 11 (no sudo, no conda)와 함께 동작. 우리 프로젝트 venv는 thin HTTP bridge로 통신. 아래 Q5 참조.
-
-- [x] **0a. WebShop env 설치** — 2026-04-25 완료:
-  - [x] 0a-i. `princeton-nlp/WebShop`을 `/mnt/ddn/prod-runs/thyun.park/src/WebShop/`에 clone.
-  - [x] 0a-ii. Adoptium Temurin JDK 11 (portable tarball)을 `WebShop/jdk-11/`에 + `WebShop/` 내부에 `uv venv --python 3.9.25 .venv`.
-  - [x] 0a-iii. `agent_budget_eval/scripts/webshop_requirements.txt` 설치 (PyPI placeholder `env`/`train` 제거; `Werkzeug<3`, `pydantic>=1.10,<1.11`, `setuptools<81`, `pip`, `faiss-cpu==1.7.4` 추가; `spacy 3.3.0 → 3.4.4` 업그레이드 — Py3.9 typing 호환).
-  - [x] 0a-iv. upstream `setup.sh` 본문 수동 실행 (conda skip): small dataset 다운로드 (`items_shuffle_1000.json`, `items_ins_v2_1000.json`, `items_human_ins.json`), spaCy `en_core_web_sm` (`_lg`가 아님 — `goal.py`에서 `_sm`만 `spacy.load`), pyserini로 BM25 index 4종 (`indexes/`, `indexes_100/`, `indexes_1k/`, `indexes_100k/`).
-  - [x] 0a-v. FastAPI bridge `scripts/webshop_server.py` (WebShop venv에서 실행) — `/info`, `/reset`, `/step`, `/close`. Image endpoint은 0c로 미룸 (`WebAgentSiteEnv` Selenium 또는 product `image_url` 추출 필요).
-  - [x] 0a-vi. `requests` 기반 client `src/agent_budget_eval/env_client.py` — smoke로 `/reset`이 goal observation 반환, `/step('search[shoes]')`이 1k subset에서 39-result page 반환 확인.
-- [x] **0b. Smoke test** — 2026-04-25 완료. `scripts/run_scripted_smoke.py`이 buy_now > search > first-non-nav-clickable policy를 bridge 통해 실행. 5/5 episode가 `done` 도달, mean steps=3.0, mean reward=0.264, trajectory는 `runs/phase0b_smoke/<UTC>/trajectories.jsonl`. bridge가 두 action type (search[query], click[token])을 round-trip하고 non-zero reward를 emit하는 것 확인. 편의 wrapper: `scripts/start_webshop_server.sh`.
-- [x] **0c. Env wrapper** — 2026-04-25 완료. `src/agent_budget_eval/env.py` (`WebShopEnv` + `Observation` + `StepInfo`)이 bridge client + items 카탈로그를 wrap. 이미지 URL은 두 경로로 surface: (i) observation text에서 모든 ASIN을 파싱 후 `items_shuffle_1000.json`에서 lookup (multi-result 검색 페이지 커버); (ii) ASIN이 안 나오면 (product page는 제품명만 echo) 가장 최근의 `click[bxxx]` ASIN으로 fallback — env wrapper가 `_focused_asin` 추적. `tests/test_env.py`은 pure helper + bridge-required integration test 2개 커버, 6개 모두 pass. Q6은 옵션 (a) (catalog `image_url`, no Selenium)로 결정.
-- [x] **0d. Vanilla agent** — 2026-04-25 완료. **Action-only** prompt (ReAct CoT 없음), `src/agent_budget_eval/agents/vanilla.py`. Backend: vllm 0.19.1 OpenAI-compatible server on GPU 1 port **8001** (8000은 `evo_agents`의 Qwen2.5-32B 사용 중), `scripts/start_vllm.sh`로 시작. `Observation.image_urls` 전부를 image_url 블록으로 전달 (검색 결과 N개 thumbnail, 상품 페이지 1개). Token count는 `response.usage.{prompt_tokens,completion_tokens}` (이미지 토큰 포함). pure test 12개 + 2-task end-to-end smoke (`scripts/run_vanilla_smoke.py`) ~ episode당 12k prompt / 130 completion 토큰. 모델은 올바른 상품을 고른 후 옵션-click 루프에 빠짐 — heritage finding ⑧의 직접 발현 — Phase 1 baseline 데이터로 보존하고 "고치지" 않음.
-- [x] **0e. Baseline run** — 2026-04-25 완료. `scripts/run_vanilla_baseline.py`이 100 task를 vllm + WebShop infra에서 7.4분에 실행. `scripts/analyze_phase0e.py`로 집계. **헤드라인 (`runs/phase0e_baseline/20260425T132434Z/summary.json`)**: done rate **8%**, reward threshold **{>0, ≥0.5, =1.0}**에서 success rate **8% / 4% / 2%**, **cost-of-pass = 295k / 591k / 1181k 토큰/success** (Wang et al. 2508.02694). Mean reward 0.046, mean 14.04 steps/episode (대부분 max 15에서 멈춤), mean 23 k prompt + 184 completion 토큰/episode, parse-failure rate **0%**. 92% 실패 모드는 Phase 0d smoke의 option-click 루프가 이어진 것 — Phase 1 sufficiency oracle (설계: `docs/experiments/phase1_sufficiency_oracle_design.md`)이 그 14 step 중 몇 개가 wasted였는지 정량화 예정.
-
-**Exit criterion**: ≥100 task에 대해 step별 (input_text, output_text, input_tokens, output_tokens, action, reward) JSONL이 디스크에 저장됨. ✅
-
-### Phase 1 — Wastefulness 측정 (목표: 4일)
-
-목표: Phase-0 baseline에서 `wasted_iteration_rate`와 `cost-of-pass` 정의 및 측정.
-
-- [ ] **1a. Sufficiency-point oracle** — `scripts/run_sufficiency_oracle.py` — 각 baseline trajectory에서 매 step *k*마다 fork, 에이전트에 강제 commit, 결과 reward 기록. reward ≥ θ인 가장 이른 *k* = sufficiency point.
-- [ ] **1b. Wastefulness metric** — `wasted_iteration_rate = (총 step 수 − sufficiency_step) / 총 step 수`. 분포 계산.
-- [ ] **1c. Cost-of-pass** — `cost_of_pass = total_tokens / max(1, n_successful_tasks)` 각 budget setting에서. Wang et al. (2508.02694) 정의 채택.
-- [ ] **1d. 헤드라인 plot** — `docs/figures/phase1_wastefulness.png` — baseline의 `wasted_iteration_rate` 분포 + cost-of-pass.
-- [ ] **1e. 4가지 heritage 예측 테스트** — task를 zero-info-correct cohort (analog of `vlm_budget_eval` zi_correct/zi_wrong)로 분리. ⑧, ⑪ 확인 또는 반증.
-
-**Exit criterion**: baseline wastefulness에 대한 paper-grade Section 3.1 numbers. INSIGHTS 첫 2–3 entry.
-
-### Phase 2 — Budget-conditional policy + Pareto (목표: 4일)
-
-목표: 헤드라인 Pareto 곡선 생성. prompt-only budget conditioning이 cost-of-pass를 움직이는지 확인.
-
-- [x] **2a. Budget-prompt 에이전트** — `src/agent_budget_eval/agents/budget_conditioned.py` (action-only, `STEP BUDGET` 시스템 프롬프트 + 매 턴 `[Remaining steps: K of N]` 사용자 헤더). N ∈ {1, 2, 4, 8, 16, 32} sweep.
-- [x] **2b. Hard-truncation baseline** — 같은 `VanillaAgent`에 `max_steps=B`. 두 조건 모두 같은 강제 커밋 fallback (`commit_on_exhaust=True`)을 wrap — 낮은 B 셀이 구조적으로 0-성공이 되지 않게.
-- [x] **2c. Pareto plot** — `docs/figures/phase2_pareto.png`, `phase2_tokens_vs_budget.png` 등. cost-of-pass 가 B 에 따라 거의 지수적으로 증가; B=1 이 ~300–400 토큰 / loose-success로 Pareto-optimal.
-- [x] **2d. ⑮와 ㉒ 예측 테스트** — ⑮ refuted (cost-of-pass에 regime change 없음); ㉒ 강하게 corroborated (image-blind ablation: 95/100 same reward, mean delta +0.009, half the tokens).
-
-**Exit criterion**: Pareto 곡선 figure. INSIGHTS entry ㉔ ㉕ ㉖. ✅ 2026-04-25 모두 landing.
-
-**Headline**: 강제 커밋 fallback 만으로 cost-of-pass가 ~1000× 떨어짐 (323 k → 323 토큰 at B=1 hard_truncation); 예산은 B 전체에서 일률적으로 hurt; LLM 의 가치 기여는 search-query 생성, iterative decision-making 이 아님. 전체 표는 ㉔ 참조.
-
-### Phase 3 — Policy 개선 (목표: 1주)
-
-목표: stopping classifier 또는 novelty-aware policy로 cost-of-pass 개선. Phase 2 bottleneck에 따라 방향 결정.
-
-- [ ] **3a. Bottleneck 진단** — Phase 2가 dominant failure가 stopping (revisit)인지 exploration (skip)인지 보여줘야 함.
-- [ ] **3b. 타겟형 policy 변형** — SFT 또는 DPO; 단순한 접근이 실패할 때만 full RL.
-- [ ] **3c. Pareto 재실행** — 모든 budget level에서 cost-of-pass 개선 확인.
-
-### Phase 4 — Cross-domain 검증 (목표: 4일)
-
-- [ ] **4a. GAIA token-cost runs** — GAIA subset에서 minimal agent; HAL leaderboard와 비교.
-- [ ] **4b. (선택) VisualWebArena** — Docker 셋업, baseline + budget-conditional 실행.
-
-### Phase 5 — Paper draft (목표: 5일)
-
-- [ ] Section 1–6, figures, related work, ablation, limitation.
+> **2026-04-26 리셋**: 상세 phase 로드맵은 B-as-env-step rework 로 wholesale 무효화됨.
+> 새 프레임워크의 phase 계획은 `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` (Phase A–H) 에 위치.
+> 이 섹션은 새 프레임워크의 phase 요약으로 Phase G 에서 재구성 예정.
 
 ---
 
 ## 4. 인사이트 발굴 backlog
 
+> **2026-04-26 리셋**: 인사이트 발굴 backlog 비움. 새 B-as-env-step 프레임워크 하에서 Phase G 에서 새 entry 가 채워질 예정.
+
 | # | 행동 | 산출 | Phase |
 |---|---|---|---|
-| I1 | task 난이도별 `wasted_iteration_rate` 분포 | plot | Phase 1 |
-| I2 | 같은 product page를 step 간 재방문하는가? | step-similarity 히스토그램 | Phase 1 |
-| I3 | 같은 *search*를 두 번 요청하는가? | search-query duplication rate | Phase 1 |
-| I4 | 강제 early-commit 시 어디서 reward를 잃는가? | per-attribute breakdown | Phase 1 |
-| I5 | ⑧가 일반화되는가? (zi-known cohort가 WebShop에서도 더 낭비?) | cohort × wastefulness plot | Phase 1 |
-| I6 | ⑪ b=1 cross-over가 일반화되는가? (저-budget이 easy goal을 망치는가?) | cohort별 budget sweep | Phase 2 |
-| I7 | ⑮ flip이 일반화되는가? (어떤 budget에서 regime 변화?) | cohort × budget sweep | Phase 2 |
-| I8 | ㉒ image-blindness가 일반화되는가? (product image masking이 abstain rate를 안 움직이는가?) | masked vs unmasked rates | Phase 2 |
-| I9 | Cross-VLM check: LLaVA-OneVision-7B에서 같은 패턴? | 비교표 | Phase 4 |
+| _empty_ | _Phase G 에서 재채움 예정_ | | |
 
 ---
 
@@ -134,25 +73,17 @@
 
 - **Q1**: WebShop primary 또는 VWA primary? → **WebShop**, 2026-04-25 결정 — 운영적으로 가장 저렴, 매 step multi-modal, 연속 reward.
 - **Q2**: Open vs API model? → **Open (Qwen2.5-VL-7B)**, 2026-04-25 결정 — 완전한 통제, `vlm_budget_eval/` heritage와 일치.
-- **Q3**: Sufficiency oracle 비용 — 매 step trajectory fork는 O(n²). 허용 가능한 스코프? → 잠정 답: 긴 trajectory에서는 every-other-step 또는 every-third-step에서 cap.
-- **Q4**: Cost unit — token count, step count, 또는 wall-clock? → token count로 시작 (Wang et al. cost-of-pass와 일치), step count도 함께 보고.
+- **Q3**: Sufficiency oracle 비용 — ~~매 step trajectory fork는 O(n²). 허용 가능한 스코프?~~ → **2026-04-26 rework 로 해결**: 강제 커밋 fallback 제거; sufficiency oracle 더 이상 scope 에 없음.
+- **Q4**: Cost unit — token count, step count, 또는 wall-clock? → ~~token count 로 시작~~ → **2026-04-26 rework**: B = env step count (Wang et al. cost-of-pass 는 downstream metric 으로 여전히 보고하지만, budget knob 자체는 step).
 - **Q5**: WebShop 설치 경로 — 프로젝트와 venv 공유, 또는 분리? → **분리**, 2026-04-25 결정 — dep 충돌 회피 불가 (WebShop은 `torch==1.11.0` / `transformers==4.19.2` / Python 3.8.13 요구, 우리 스택은 Qwen2.5-VL 위해 `torch>=2.6` / `transformers>=4.46` 필요). WebShop은 자체 uv venv (Python 3.9.x — upstream은 3.8.13이지만 spacy 3.3.0의 transitive Cython deps가 2024년 이후 cp38 x86_64 wheel을 drop)에서 portable Adoptium JDK 11과 함께 실행. 프로젝트 venv는 thin HTTP bridge로 연결.
-- **Q6** (open): Image observation 전략 — (a) JSON 카탈로그에서 product `image_url`을 observation 시점에 fetch (lightweight, Amazon link stale 가능), (b) `html` mode + Selenium으로 실제 페이지 렌더 (heavy, Chrome 필요), (c) WebShop의 optional pre-extracted ResNet feature 파일 (raw image 없음, VLM input 깨짐). → 잠정: (a) 우선, link가 너무 죽었으면 (b)로 fallback. Phase 0c에서 결정.
+- **Q6** (open): Image observation 전략 — (a) JSON 카탈로그에서 product `image_url`을 observation 시점에 fetch (lightweight, Amazon link stale 가능), (b) `html` mode + Selenium으로 실제 페이지 렌더 (heavy, Chrome 필요), (c) WebShop의 optional pre-extracted ResNet feature 파일 (raw image 없음, VLM input 깨짐). → Phase 0c 에서 (a) 로 해결 (catalog `image_url`).
+- **Q7** (open, 프레임워크 독립): WebShop 에서의 BM25 dominance — 무효화된 ㉚/㉛ 둘 다 BM25 의 first-ranked result 가 attribute matching 에서 어떤 LLM re-ranking 보다 우월함을 가리켰음. 메커니즘 (WebShop reward 함수 = exact attribute match; BM25 retrieval 이 latent bound) 은 budget framework 와 독립. 새 프레임워크의 Phase E (mechanism diagnostic) 에서 재검토 예정.
 
 ---
 
 ## 6. 다음 단위 작업 (now-doing)
 
-→ **Phase 4 / Paper draft (next-up)**: Phase 2 + 3 모두 완료. ㉛ 이 동의어 매처 질문을 닫음 — 무료 결정론적 upgrade 도 strict 를 47 위로 못 올림 — WebShop 의 reward 함수가 정확한 attribute 매치를 요구, approximate 매치는 credit 안 함. B=1 + OptionAwareCommitter cell 이 이 benchmark 의 실현 가능한 Pareto-optimal 점.
-
-- [x] **3a. Strict-threshold 진단** — ㉗.
-- [x] **3b. Option-aware policy variant** — ㉘ (B=1 best). ㉙ decomposition. ㉚ ASIN-disambig negative result.
-- [x] **3d-i. 동의어 / 접두사-strip 매처** — ㉛. Strict 성공 47 그대로; 매처는 더 많이 click 하지만 WebShop 의 exact-match reward 가 credit 안 함.
-- [ ] ~~3c. Cross-VLM check~~ — ㉚ 의 결과로 *deprioritised*.
-- [ ] **4a. GAIA token-cost runs** *(stretch)* — GAIA subset 의 minimal agent 로 "iteration is noise" 가 WebShop 외에서 generalize 하는지 검증.
-- [ ] **5. Paper draft** — ㉔ ㉕ ㉖ ㉘ ㉚ ㉛ 이 헤드라인. Section 3 = Phase 1 ㉓; Section 4 = Phase 2 budget sweep + cohort split + image-blind; Section 5 = Phase 3 옵션 인식 + ASIN-disambig negative + matcher-doesn't-help; Section 6 = related work + limitations (특히: BM25 retrieval set 이 latent bound; WebShop reward 가 exact-match).
-
-**Phase 2 + 3 누적 결론** (최종, 9 개 cell × 100 session 후): **WebShop 에서 agent loop 는 잘못된 추상화. LLM 생성 검색 query 한 번 + 결정론적 옵션 인식 stopper 가 cost-of-pass(strict) Pareto 경계 (strict-success 당 647 토큰) — 테스트한 모든 추가 LLM step 은 모든 metric 에서 net-negative.**
+`docs/experiments/2026_04_26_env_step_rework_plan_ko.md` 의 Phase A–H 를 순서대로 실행.
 
 ---
 
@@ -179,3 +110,4 @@
 | 2026-04-25 | ㉝ Phase 4 Scope B (HAL 리더보드 external validation). `https://hal.cs.princeton.edu/gaia` 에서 GAIA 리더보드 pull (snapshot 2026-04-25, 32 agent runs). `scripts/analyze_hal_leaderboard.py` 가 Pareto frontier + same-model paired 비교 계산. **Headline: 26/32 (81 %) Pareto-dominated; 6-point Pareto frontier 전체가 leaner framework (HAL Generalist Agent), HF Open Deep Research 에서 0 points. Same-model paired (15 LLMs): leaner 가 cost-of-pass 에서 14/15 win (median 3.3× advantage)**. "Iteration is noise" 패턴이 *벤치마크 구조 사이에서* (WebShop retrieval-shopping → GAIA multi-tool research) replicate. ㉔ 의 external validation 이 모델 실행 없이 달성 — public 리더보드 데이터에 순수 분석, ~3 초 wall. 새 plots: `docs/figures/hal_leaderboard_{pareto,paired_models}.png`. ㉝ 가 `insights{,_ko}.md` 에 landed; findings overview 노트북 + README 업데이트. Phase 4 Scope A (full GAIA Level 1 sweep) 가 이제 optional — Scope B 만으로 paper 의 cross-domain validation 단락 충분. Heritage tally: ⑧ 이 이제 *벤치마크 구조 사이에서* strongly corroborated. |
 | 2026-04-25 | ㉞ Cohort-stratified ㉘ 분석. `scripts/analyze_iteration_harm_by_cohort.py` 가 Phase 3b paired 비교를 Phase 1 의 zi-known/zi-unknown cohort 로 split. **Worse-rate 가 cohort-invariant** (zi-known 22/35 = 63%, zi-unknown 15/23 = 65%) — iteration 의 *direction* of harm 이 uniform. **그러나 zi-unknown 에서 harm magnitude 가 ~2× 크다** (mean reward drop −0.13 vs zi-known 의 −0.07, B=2/4/8 에서 일관). Heritage ⑪ ("iteration 이 hard goal 을 saves") 는 *direction-refuted*: iteration 이 hard goal 도 hurt, n=30 cohort 의 작은 statistical resolution 때문에 검출만 안 될 뿐. Per-cohort sign test 는 개별적으로 NS (p≈0.18); aggregate ㉘ 결과가 유의 (p≈0.05). ㉞ 가 `insights{,_ko}.md` 에 landed; findings overview 노트북 확장; README 가 ㉓–㉞ 로 업데이트. |
 | 2026-04-25 | Phase 5 paper outline draft (`docs/experiments/phase5_paper_outline{,_ko}.md`). Heritage 18 findings + 12 agent-loop findings 를 EMNLP 2026 용 9-10 페이지 Section 1-7 구조로 organize. Working title (권장): "Iteration is noise: Pareto-optimal stopping for VLM agents". Page-one figure: `phase2_pareto.png` 옆에 `hal_leaderboard_pareto.png` (controlled WebShop + in-the-wild GAIA cross-benchmark replication). Prose drafting 전 5 가지 open questions 식별 (title commitment, Section 3 length, ⑮ refutation framing, ㉛ null result framing, Phase 4 Scope A urgency). Prose 없음; outline 만 — 논문 writing 자체는 future session 에 defer. |
+| 2026-04-26 | **B-as-env-step rework — phase 1/2/3/3b/3d 무효화, branch `feat/env-step-budget` 생성, 새출발.** 사용자가 이전 `B = max LLM 호출 수` + 결정론적 강제 커밋 fallback 방법론을 거부; B 는 이제 `env step count`, fallback 없음. Phase A 실행: 무효화된 `runs/` 산출물 삭제 (보존: `runs/phase0e_baseline/` + `runs/hal_leaderboard/`), 무효화된 figures 삭제 (보존: phase0e 3개 + hal_leaderboard 2개), 12 findings ㉓–㉞ 가 `docs/insights/insights{,_ko}.md` 에서 제거되고 reset notice 추가, phase 1 sufficiency-oracle design + phase 2 budget-conditioning design + phase 5 paper outline 제거 (보존: phase 4 GAIA design + rework 계획), `references/project{,_ko}.md` Part 3 wholesale 교체 + Part 2 contribution #2 삭제 + Part 2 contribution #3 약화 + Part 4 title candidates 제거, `references/roadmap{,_ko}.md` reset. 새 프레임워크의 findings 는 Phase G 에서 ① 부터 시작. |
