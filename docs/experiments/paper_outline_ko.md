@@ -1,6 +1,6 @@
-# Paper Outline (B-as-env-step framework, draft)
+# Paper Outline (B-as-env-step framework)
 
-> 2026-04-26 작성 시작. Phase G1-G3 결과 들어오면 수치·표·그림 채워짐. 본 outline 은 *구조* 만 잡음.
+> 2026-04-26 작성. Phase G4 에서 G1 결과 (insights ①–⑥) 가 들어와 result-dependent placeholder 가 채워짐.
 >
 > Heritage: vlm_budget_eval 18 finding (⑤–㉒) 은 motivation; 본 paper 의 새 finding 은 ① ② ... 부터 시작.
 >
@@ -8,19 +8,18 @@
 
 ---
 
-## 한 줄 주장 (preliminary, 결과 보고 확정)
+## 한 줄 주장 (Phase G 결과 후 확정)
 
-> *"WebShop 위에서 LLM agent 의 architecture 차이가 budget 차이보다 cost-of-pass 를 더 강하게 결정한다 — 그리고 ‘LLM 이 매 env step 의 action 을 결정하는’ vanilla architecture 는 ‘LLM 이 한 번만 호출되는’ hybrid architecture 에 의해 [TODO: 결과 들어오면 수정] 된다."*
+> *"WebShop 위에서 LLM agent 의 architecture 차이가 budget 차이보다 cost-of-pass 를 더 강하게 결정한다 — vanilla LLM-driven agent (24 k 토큰, loose 9 %) 는 같은 budget 에서 rule-based agent (0 토큰, loose 70 %) 보다도 못하고, 1 LLM 호출 + 결정론적 옵션 매칭의 HybridOptionAware 에 cost-of-pass 상 1,460× 차이로 dominated 된다."*
 
-이전 framework 의 "iteration is noise" 보다 약한 — 그러나 정직한 — claim. Hybrid 가 vanilla 보다 좋을 수도 같을 수도 있음. 결과 보고 결정.
+이전 framework 의 "iteration is noise" 의 강한 form: 0 LLM 호출도 vanilla 보다 나음. Architecture 의 effect 가 budget 의 effect 를 두 자릿수 dominate.
 
-## Working title 후보 (Phase G 에서 commit)
+## Working title (committed)
 
-1. **"Cost-of-pass for VLM agents: a Pareto evaluation of architecture choices on WebShop"** — methodological, broad.
-2. **"When LLM iteration helps and when it doesn't: a Pareto study on WebShop"** — empirical, results-driven.
-3. **"Budget vs architecture: which lever moves cost-of-pass for VLM web agents?"** — provocative.
+**"Cost-of-pass for VLM agents: a Pareto evaluation of architecture choices on WebShop"** — methodological, broad. 백업 후보 (peer review 가 empirical title 을 push 할 경우):
 
-(이전 framework 의 "Iteration is noise" 같은 강력 claim 은 본 paper data 로 *직접* 지원 안 됨 — strict apples-to-apples 비교를 위해 architecture comparison 이 필요했고, 그게 본 paper 의 contribution.)
+- "When LLM iteration helps and when it doesn't: a Pareto study on WebShop" — empirical, results-driven.
+- "Budget vs architecture: which lever moves cost-of-pass for VLM web agents?" — provocative.
 
 ---
 
@@ -80,33 +79,49 @@ Threshold sweep: loose (`>0`), medium (`≥0.5`), strict (`=1.0`).
 
 ### Section 5 — WebShop Results (~2 페이지)
 
-Headline-first.
+Headline-first. Section 은 **architecture-first ordering**: paper 의 가장 강한 결과 (architecture comparison) 가 5.1 로 앞으로, budget sweep 은 그 motivation 으로서 5.2.
 
-**5.1 Cost-of-pass curve under budget sweep (Finding ①).** [TODO: budget_sweep_pareto.png + 핵심 숫자]
+**5.1 Architecture comparison at B=15 (Finding ①).** Page-1 headline. 4 architecture 의 paired comparison @ B=15, n=100:
 
-**5.2 Architecture comparison at B=15 (Finding ②).** [TODO: architecture_pareto.png + per-arch cost-of-pass]
+| Architecture | loose | medium | strict | 토큰/ep | cost-of-pass(loose) | cost-of-pass(strict) |
+|---|---:|---:|---:|---:|---:|---:|
+| rule_based | 70 % | 27 % | 1 % | 0 | 0 | 0 |
+| hybrid | 95 % | 73 % | 0 % | 178 | 187 | ∞ |
+| **hybrid_option_aware** | 95 % | 81 % | **50 %** | 178 | 187 | **356** |
+| vanilla | 9 % | 3 % | 0 % | 24,580 | 273,109 | ∞ |
 
-**5.3 Image modality 의 reward 기여 (Finding ③).** [TODO: image-blind paired Δ + token cost saving]
+Paired sign-test rule_based > vanilla: p = 4.6 × 10⁻¹⁶; hybrid_option_aware > vanilla: p = 6.0 × 10⁻²⁶. Headline figure: `architecture_pareto.png` + `architecture_pareto_strict.png`. Vanilla 가 모든 metric 에서 wholesale dominated. Cost-of-pass 차이 = 273,109 / 187 ≈ **1,460×**.
 
-**5.4 Step-1 action breakdown (Finding ④).** [TODO: step1_action_breakdown.png + per-action reward]
+**5.2 Cost-of-pass curve under budget sweep (Finding ②).** 같은 vanilla architecture 위에서 budget B 만 변경 시 cost-of-pass 가 거의 안 움직이는 것을 보임 — finding ① 의 motivation. 3 condition (vanilla / budget_prompt / image_blind) × 6 budget × n=100. Vanilla 의 loose-success 가 모든 B 에서 0–9 %, cost-of-pass(loose) 60 k–273 k 토큰. budget_prompt 의 "Remaining steps" hint 가 ~22 % 에서 plateau. Headline figure: `budget_sweep_pareto.png` + `budget_sweep_success_vs_budget.png`. **Architecture 변경 (5.1) vs budget 변경 (5.2) 의 cost-of-pass shift: 두 decade vs 1 decade 의 일부**.
 
-**5.5 Cohort split — easy vs hard goal (Finding ⑤).** [TODO: cohort_reward_vs_budget.png + heritage ⑪ verdict]
+**5.3 Image modality 의 reward 기여 (Finding ③).** image_blind vs vanilla paired sign-test: 모든 6 budget 에서 paired Δreward ≈ 0 (B=3 weak negative p=0.031 magnitude −0.027). 토큰 절감 24–64 %. Heritage ㉒ "vanilla abstention is image-content blind" 의 multi-step 발현 — 강력 confirm. Cost-of-pass 차이는 vanilla 가 broken 이라 marginal (image_blind 가 token 절감하지만 success 도 낮아 cost-of-pass 비슷). Figure: `paired_image_blind_vs_vanilla.png` + `image_blind_token_savings.png`.
+
+**5.4 Step-1 action breakdown (Finding ④).** Vanilla agent 의 step 1 LLM action: search 30 %, click_asin 70 %, **buy_now 0 %**, click_option 0 %. Architecture 가 commit 의도를 결코 갖지 못함 — finding ① 의 mechanism. Heritage ⑧ "model fails to recognize 'I already know'" 의 가장 깨끗한 distributional 증거. Figure: `step1_action_breakdown.png` + `step1_action_reward.png`.
+
+**5.5 Cohort split — easy vs hard goal (Finding ⑤).** goal-text spec count 별 split (easy n_specs ≤ 1, hard ≥ 2): easy cohort 가 모든 condition 에서 1.5–2× 높은 reward (budget_prompt easy 31 % vs hard 21–23 % loose). Budget 늘려도 gap 안 좁아짐. Heritage ⑪ "saves hard" 부분 *direction-refute*. Figure: `cohort_reward_vs_budget.png`.
 
 ### Section 6 — Cross-domain validation: GAIA HAL leaderboard (~0.7 페이지)
 
 **6.1 Setup.** Public HAL GAIA 리더보드 pull (32 agent runs, 2026-04-25 snapshot). 두 dominant framework × 15 matched LLM backbones.
 
-**6.2 Result (Finding ⑥).** [TODO: 26/32 Pareto-dominated, 6/6 frontier 가 leaner framework, paired 14/15 leaner win, median 3.3× advantage]. Figure: `hal_leaderboard_pareto.png` + `hal_leaderboard_paired_models.png`.
+**6.2 Result (Finding ⑥).** **26 / 32 (81 %) Pareto-dominated** on cost vs accuracy. **6-point Pareto frontier 전체가 leaner framework** (HAL Generalist Agent), HF Open Deep Research 에서 0 점. Same-model paired (15 LLMs run under both frameworks): leaner 가 cost-of-pass 14 / 15 win, median 3.3× advantage. 단 한 예외 (o3 Medium under HAL) 는 configuration anomaly 추정. Figure: `hal_leaderboard_pareto.png` + `hal_leaderboard_paired_models.png`.
 
-**6.3 Caveat.** Observational, not causal. Phase 4A controlled budget sweep on GAIA 가 future work.
+**6.3 Caveat.** Observational, not causal — different agents, not same agent at varying B. Section 5 의 controlled WebShop sweep 이 인과적 backbone. Phase 4A controlled budget sweep on GAIA 가 future work.
 
 ### Section 7 — Discussion (~1 페이지)
 
-**7.1 Why architecture matters more than budget.** [TODO: 결과 보고 작성]
+**7.1 Why architecture matters more than budget.** WebShop 의 reward 함수가 *exact attribute matching* 을 요구하기 때문에, 성공 trajectory 의 critical sub-task 두 개는 (a) 옳은 product 선택 (search query 의 quality 가 결정) 과 (b) 옳은 attribute option click (deterministic spec 매칭이 결정) 이다. LLM 호출의 marginal 가치는 (a) 에서만 검출 가능 — query generation 이 한 곳의 high-leverage decision. 추가 LLM 호출은 marginal 가치 없이 토큰만 소비; 같은 retrieval 결과 위에서 결정론적 click 시퀀스가 vanilla LLM-driven navigation 보다 더 안정적으로 옳은 옵션에 도달. 이는 budget B 변경 (1 LLM call → 15 LLM call) 이 cost-of-pass 를 단조적으로 *나쁘게* 만들고, architecture 변경 (vanilla → hybrid) 이 두 자릿수 개선을 만드는 이유.
 
-**7.2 Heritage prediction verdict.** ⑧ ⑪ ⑮ ㉒ 각각 confirmed / refuted / direction-changed 정리.
+**7.2 Heritage prediction verdict.** 4 prediction 각 verdict:
 
-**7.3 Operational rule.** [TODO: 결과 보고. "B 늘리지 말고 architecture 바꿔라" 또는 약화된 form]
+| Heritage | Prediction | New framework verdict |
+|---|---|---|
+| ⑧ "model fails to recognize 'I already know'" | 첫 observation 으로 commit 충분한 task 에서 끝없이 iterate | **Strongly corroborated**. Vanilla 의 0 % buy_now (finding ④), rule-based 가 70 % loose 도달 (finding ①). |
+| ⑪ "budget hurts easy / saves hard" | budget 늘리면 hard cohort 가 살아남 | **Direction-refute**. Easy/hard gap 이 budget 변화 무관하게 일정 (finding ⑤). |
+| ⑮ "anti-calibration flip at b=3" | B=3 근처에서 regime change | **Refute**. B=3 cell 직접 측정, smooth trend (finding ②). |
+| ㉒ "vanilla abstention is image-content blind" | 이미지 가려도 commit-rate 안 변함 | **Strongly corroborated**. Image_blind paired Δ ≈ 0, token cost halved (finding ③). |
+
+**7.3 Operational rule.** *"LLM 의 역할을 retrieval call 한 번에 bound 하라; 나머지 모든 navigation·matching·stopping 결정은 결정론적 정책으로."* 이전 framework 의 운영 규칙 ("LLM 이 retrieval call 을 재발행 못하게 하라") 의 strengthening — 첫 retrieval call 도 fully LLM-driven architecture 에 embed 하지 말 것. WebShop 위에서는 1 LLM call (HybridOptionAware) 가 0 LLM call (RuleBased) 보다 strict success 50× 우위 (50 % vs 1 %), 그러나 15 LLM call (Vanilla) 보다는 두 자릿수 우위 — sweet spot 이 명백히 1.
 
 **7.4 Limitations.**
 - Single env (WebShop) controlled sweep + cross-validation 만 GAIA 의 observational. Phase 4A controlled GAIA budget sweep 미실행.
@@ -136,17 +151,17 @@ Headline-first.
 | Figure 6 | `hal_leaderboard_paired_models.png` | Phase F1 (preserved) |
 | Table 1 | `runs/sweep_phase_c/summary.json` 의 markdown 형 | Phase C4 |
 | Table 2 | `runs/arch_comparison/summary.json` 의 markdown 형 | Phase D5 |
-| Table 3 | Heritage prediction verdict (text only) | Phase G1 작성 시 |
+| Table 3 | Heritage prediction verdict (Section 7.2) | Phase G4 |
 
 ---
 
-## Open questions (Phase G 에서 결정)
+## Resolved questions (Phase G 결정 후)
 
-1. **Title commitment.** 위 3 후보 중 결과 보고 1 개.
-2. **Section 3 length.** Heritage 18 finding → 1 page 압축 vs 1.5 page split.
-3. **㉒ "image-blind" 의 ablation 이 어떻게 결과 나오는가.** Phase E1 에서 결정.
-4. **B=3 anti-calibration flip (heritage ⑮) 가 새 framework 에서도 refute 되나?** 본 paper 의 Phase C budget sweep cell B=3 직접 결과 보고.
-5. **Architecture comparison 의 winner 가 hybrid 인지 vanilla 인지 hybrid_option_aware 인지.** Phase D 결과 보고.
+1. **Title commitment.** Working title: "Cost-of-pass for VLM agents: a Pareto evaluation of architecture choices on WebShop".
+2. **Section 3 length.** 1 page (4 prediction summary table + 한 단락 each).
+3. **㉒ "image-blind" verdict.** Strongly corroborated (paired Δ ≈ 0, finding ③).
+4. **B=3 anti-calibration flip (heritage ⑮) verdict.** Refute (smooth trend at B=3 cell, finding ②).
+5. **Architecture winner.** HybridOptionAware (1 LLM call + deterministic option matching) — strict 50 % at 178 tokens, cost-of-pass(strict) 356.
 
 ## 이 outline 이 *commit 안 하는* 것
 
