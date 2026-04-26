@@ -52,7 +52,7 @@
 
 **1. VLM web/GUI 에이전트를 위한 cost–performance Pareto 평가 프로토콜.** 기존 work는 단일 operating point (단일 cost setting에서의 success rate)을 보고한다. 이 프로젝트는 Pareto frontier를 보고한다. 헤드라인 scalar는 `cost-of-pass = total_tokens / n_successful_tasks` (Wang et al., 2508.02694), budget sweep 전반에 걸쳐 측정. 진단용 scalar는 `budget_compliance_rate` (실제 cost ≤ 부여된 budget인 trajectory %).
 
-**2. WebShop에서 task 성공을 잃지 않으면서 cost-of-pass를 개선하는 budget-conditional policy.** *주의: B-as-env-step 프레임워크 (2026-04-26 rework) 하에서 재정의됨. 새 프레임워크의 결과가 나온 후 `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` 의 Phase G 에서 다시 정식화될 예정.*
+**2. Budget 을 dominate 하는 effect 를 surface 시키는 architecture-aware comparison.** WebShop 위에서 budget 을 고정하고 agent architecture 만 변경 시 cost-of-pass 가 두 자릿수 움직이고, architecture 를 고정하고 budget 만 변경 시 한 decade 미만 움직임. Vanilla LLM-driven agent (env step 마다 1 LLM 호출) 가 같은 budget 에서 rule-based agent (0 LLM 호출) 보다 못함; 최선의 architecture (HybridOptionAware: search query 생성 1 LLM 호출 + rule-based navigation + 결정론적 option matching) 가 178 tokens / episode 로 strict 50 % 도달. `docs/insights/insights{,_ko}.md` 의 finding ① ② 참조.
 
 ### 가장 심각한 scoop risk
 

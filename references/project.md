@@ -52,7 +52,7 @@ Three contributions, in priority order:
 
 **1. A cost–performance Pareto evaluation protocol for VLM web/GUI agents.** Existing work reports a single operating point (success rate at one cost setting). This project reports a Pareto frontier. The headline scalar is `cost-of-pass = total_tokens / n_successful_tasks` (Wang et al., 2508.02694), measured across a budget sweep. The diagnostic scalar is `budget_compliance_rate` (% of trajectories where actual cost ≤ assigned budget).
 
-**2. A budget-conditional policy that improves cost-of-pass on WebShop without losing task success.** *Note: redefined under the B-as-env-step framework (2026-04-26 rework). The contribution will be reformulated in Phase G of `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` once the new framework's results are in.*
+**2. An architecture-aware comparison that surfaces a budget-dominating effect.** Holding the budget fixed and varying the agent architecture moves cost-of-pass by two orders of magnitude on WebShop, while holding the architecture fixed and varying budget moves it by less than one decade. A vanilla LLM-driven agent (one LLM call per env step) is outperformed by a rule-based agent (zero LLM calls) at the same budget; the best architecture (HybridOptionAware: one LLM call to generate the search query + rule-based navigation + deterministic option matching) reaches strict 50 % at 178 tokens / episode. See findings ① and ② in `docs/insights/insights{,_ko}.md`.
 
 ### Most serious scooping risks
 
