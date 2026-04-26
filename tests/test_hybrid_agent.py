@@ -130,19 +130,41 @@ def test_hybrid_agent_uses_llm_query_in_search():
         env.close()
 
 
-@bridge_required
 def test_hybrid_agent_terminates_at_budget_one():
-    """With budget=1 we burn the slot on the LLM-query search step and end."""
-    env = WebShopEnv()
-    try:
-        client = RecordingDummyClient(action_fn=lambda _msgs: "shoes")
-        agent = HybridAgent(env=env, client=client, env_step_budget=1)
-        ep = agent.run_episode(session="0")
-        assert ep.n_steps == 1
-        assert ep.terminated_by == "budget_exhausted"
-        assert ep.steps[0].action == "search[shoes]"
-    finally:
-        env.close()
+    """With budget=1 we burn the slot on the LLM-query search step and end.
+
+    Stubbed env so this is bridge-state-independent — the live bridge sometimes
+    returns done=True spuriously on a single search call when state is
+    polluted from preceding tests.
+    """
+    home_obs = Observation(
+        text="WebShop [SEP] Instruction: [SEP] find me shoes [SEP] Search",
+        image_urls=[],
+        available_actions={"has_search_bar": True, "clickables": ["search"]},
+    )
+
+    class StubInfo:
+        reward = 0.0
+        done = False
+        info: dict = {}
+
+    class StubEnv:
+        def reset(self, session=None, instruction_text=None):
+            return home_obs
+
+        def step(self, action):
+            return home_obs, StubInfo()
+
+        def close(self):
+            pass
+
+    env = StubEnv()
+    client = RecordingDummyClient(action_fn=lambda _msgs: "shoes")
+    agent = HybridAgent(env=env, client=client, env_step_budget=1)
+    ep = agent.run_episode(session="0")
+    assert ep.n_steps == 1
+    assert ep.terminated_by == "budget_exhausted"
+    assert ep.steps[0].action == "search[shoes]"
 
 
 @bridge_required

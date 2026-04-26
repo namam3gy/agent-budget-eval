@@ -164,22 +164,43 @@ def test_rule_based_agent_zero_llm_tokens():
         env.close()
 
 
-@bridge_required
 def test_rule_based_agent_terminates_at_budget_one():
     """With a budget of 1, the agent only does the search step → cannot reach
-    buy_now → must terminate with budget_exhausted."""
-    env = WebShopEnv()
-    try:
-        agent = RuleBasedAgent(env=env, env_step_budget=1)
-        ep = agent.run_episode(session="0")
-        assert ep.n_steps == 1
-        assert ep.terminated_by == "budget_exhausted"
-        # First step is always a search on the home page.
-        assert ep.steps[0].action.startswith("search[")
-        assert ep.total_prompt_tokens == 0
-        assert ep.total_completion_tokens == 0
-    finally:
-        env.close()
+    buy_now → must terminate with budget_exhausted.
+
+    Stub env so this is deterministic: the live WebShop bridge is shared
+    across tests and occasionally returns done=True spuriously on a search
+    when state from prior tests has bled in.
+    """
+    home_obs = Observation(
+        text="WebShop [SEP] Instruction: [SEP] find me shoes [SEP] Search",
+        image_urls=[],
+        available_actions={"has_search_bar": True, "clickables": ["search"]},
+    )
+
+    class StubInfo:
+        reward = 0.0
+        done = False
+        info: dict = {}
+
+    class StubEnv:
+        def reset(self, session=None, instruction_text=None):
+            return home_obs
+
+        def step(self, action):
+            return home_obs, StubInfo()
+
+        def close(self):
+            pass
+
+    env = StubEnv()
+    agent = RuleBasedAgent(env=env, env_step_budget=1)
+    ep = agent.run_episode(session="0")
+    assert ep.n_steps == 1
+    assert ep.terminated_by == "budget_exhausted"
+    assert ep.steps[0].action.startswith("search[")
+    assert ep.total_prompt_tokens == 0
+    assert ep.total_completion_tokens == 0
 
 
 @bridge_required
