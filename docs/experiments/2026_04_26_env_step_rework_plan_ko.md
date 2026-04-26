@@ -162,30 +162,32 @@ git commit -m "chore(cleanup): remove phase 1/2/3b figures (B-as-env-step rework
 - `docs/insights/insights.md`
 - `docs/insights/insights_ko.md`
 
-**보존 entry**: ㉝ (HAL leaderboard cross-domain validation) — 외부 데이터 분석이라 framework-independent.
+**삭제 entry**: ㉓, ㉔, ㉕, ㉖, ㉗, ㉘, ㉙, ㉚, ㉛, ㉜, ㉝, ㉞ — *전부* 삭제. 본 프로젝트의 새 framework 하 finding numbering 은 **① 부터 reset** (user 결정 2026-04-26). ㉝ (HAL leaderboard) 의 분석 *결과* 는 보존 — Phase G 에서 새 numbering 으로 reintroduce.
 
-**삭제 entry**: ㉓, ㉔, ㉕, ㉖, ㉗, ㉘, ㉙, ㉚, ㉛, ㉜, ㉞ — 모두 fallback / forced-commit framework 안에서 만들어졌거나, 영향받음. ㉗ (static option prevalence) 와 ㉙ (miss decomposition) 은 정적 분석이지만 새 framework 에서 다시 정의될 수 있어 일단 삭제.
+**보존**: 파일 상단의 vlm_budget_eval heritage 섹션 (⑤–㉒ 인용) 은 그대로 유지.
 
-- [ ] **Step 1**: 두 파일을 열고 ㉓ ~ ㉜, ㉞ 의 모든 finding entry 섹션 삭제 (㉝ 는 보존). 파일 시작부의 "마지막 업데이트" 라인을 새 framework 시작일 (2026-04-26) 로 갱신.
+- [ ] **Step 1**: 두 파일을 열고 ㉓ ~ ㉞ 의 *모든* finding entry 섹션 삭제. 파일 시작부의 "마지막 업데이트" 라인을 새 framework 시작일 (2026-04-26) 로 갱신.
 
 - [ ] **Step 2**: 두 파일 양쪽 모두 일관되게 처리됐는지 diff 로 확인
 
 ```bash
-diff <(grep '^### ㉝' docs/insights/insights.md) <(grep '^### ㉝' docs/insights/insights_ko.md)
-# 양쪽 모두 ㉝ 한 줄만 출력 — 일치해야 함
+diff <(grep '^### ' docs/insights/insights.md) <(grep '^### ' docs/insights/insights_ko.md)
+# 양쪽 모두 ㉓-㉞ entry 가 사라졌는지 확인 (heritage 인용 제외)
 ```
 
-- [ ] **Step 3**: 파일 상단의 "이 프로젝트의 발견은 ㉓부터 시작" 표현을 ㉟ 또는 새 numbering 으로 바꾸지 *말 것*. ㉟ 에서 시작이라고 *명시*. (구 ㉓–㉜, ㉞ 는 이전 framework 의 invalidated finding 이고 본 프로젝트의 새 numbering 은 ㉟ 부터 — 이걸 두 파일에 한 줄 explainer 로 추가)
+- [ ] **Step 3**: 파일 상단의 "이 프로젝트의 발견은 ㉓부터 시작" 표현을 다음으로 *교체*:
 
 ```markdown
-> **2026-04-26 reset**: framework 변경 (B = env step). 이전 finding ㉓–㉜, ㉞ 는 모두 invalidated. 새 framework 하 finding 은 ㉟ 부터 numbering. ㉝ HAL leaderboard 는 framework-independent 라 보존.
+> **2026-04-26 reset**: framework 변경 (B = env step). 이전 finding ㉓–㉞ 는 모두 invalidated. 새 framework 하 finding numbering 은 **① 부터 시작**. (vlm_budget_eval heritage ⑤–㉒ 는 그대로 인용.)
 ```
+
+- [ ] **Step 3b**: 본 프로젝트의 ① ② ... 와 vlm_budget_eval heritage ⑤–㉒ 의 numbering 충돌 가능성 메모. 본 paper 안에서 "이 프로젝트의 ①" / "vlm_budget_eval 의 ⑤" 같이 source 명시 권장.
 
 - [ ] **Step 4**: commit
 
 ```bash
 git add docs/insights/
-git commit -m "docs(cleanup): remove invalidated findings ㉓-㉜,㉞; preserve ㉝ HAL"
+git commit -m "docs(cleanup): remove all findings ㉓-㉞; reset numbering to ① for new framework"
 ```
 
 ---
@@ -1134,7 +1136,7 @@ Phase C–F 의 결과 위에서 doc 재작성.
 
 ### Task G1: 새 finding entry 작성 (insights{,_ko}.md)
 
-새 framework 의 finding numbering: ㉟ 부터 시작 (㉝ 보존).
+새 framework 의 finding numbering: **① 부터 시작** (user 결정).
 
 **Files (수정)**:
 - `docs/insights/insights.md`
@@ -1150,10 +1152,11 @@ Phase C–F 의 결과 위에서 doc 재작성.
 - 데이터 위치
 
 새 finding 후보 (Phase C-E 결과 반영):
-- ㉟: "Vanilla LLM-driven agent 의 budget B sweep 결과" (Pareto 모양 보고)
-- ㊱: "image-blind paired ablation 결과" (paired Δreward, token 절감)
-- ㊲: "RuleBased / Hybrid / HybridOptionAware / Vanilla 4-architecture cost-of-pass 비교"
-- ㊳: 추가 finding (Phase E 결과 보고 결정)
+- ①: "Vanilla LLM-driven agent 의 budget B sweep 결과" (Pareto 모양 보고)
+- ②: "image-blind paired ablation 결과" (paired Δreward, token 절감)
+- ③: "RuleBased / Hybrid / HybridOptionAware / Vanilla 4-architecture cost-of-pass 비교"
+- ④: HAL leaderboard cross-domain validation (이전 ㉝ 의 분석 결과 reintroduce)
+- ⑤+: 추가 finding (Phase E 결과 보고 결정)
 
 - [ ] **Step 1**: EN/KO 두 파일 모두 동일하게 새 entry 추가
 - [ ] **Step 2**: 두 파일 일관성 diff 검증
@@ -1161,7 +1164,7 @@ Phase C–F 의 결과 위에서 doc 재작성.
 
 ```bash
 git add docs/insights/
-git commit -m "docs(insights): add findings ㉟+ from new framework (B-as-env-step)"
+git commit -m "docs(insights): add findings ①+ from new framework (B-as-env-step)"
 ```
 
 ---
@@ -1299,9 +1302,9 @@ uv run pytest tests/ -v
 - [ ] **Step 1**: 
 
 ```bash
-# 모든 .md 안에서 invalidated finding 번호 (㉓-㉜, ㉞) 가 더 이상 인용되지 않는지 grep
-grep -rn "㉓\|㉔\|㉕\|㉖\|㉗\|㉘\|㉙\|㉚\|㉛\|㉜\|㉞" docs/ references/
-# 결과는 비어 있어야 함 (㉝ 와 ⑤-㉒ heritage 만 보존)
+# 모든 .md 안에서 invalidated finding 번호 (㉓-㉞) 가 더 이상 인용되지 않는지 grep
+grep -rn "㉓\|㉔\|㉕\|㉖\|㉗\|㉘\|㉙\|㉚\|㉛\|㉜\|㉝\|㉞" docs/ references/
+# 결과는 비어 있어야 함 (⑤-㉒ heritage 만 보존)
 
 grep -rn "fallback\|forced_commit\|commit_on_exhaust" docs/ references/ src/ scripts/
 # fallback / forced_commit / commit_on_exhaust 잔존 없어야 함
@@ -1371,9 +1374,9 @@ git commit -m "docs: update README + CLAUDE.md for B-as-env-step framework"
 
 1. **`runs/phase0e_baseline/20260425T141316Z/` 보존 여부**: 코드 재실행 후 결과가 거의 동일하면 그냥 *재해석* 으로 보존. 차이가 5% 넘으면 폐기 + 재실행. → **Task C2 에서 결정**.
 
-2. **새 finding numbering**: ㉝ 보존 + ㉟ 부터 시작 vs 본 framework 처음부터 ① 시작. → 본 plan 은 **㉝ 보존 + ㉟ 시작** 가정. user override 시 변경.
+2. ✅ **새 finding numbering**: user 결정 (2026-04-26) — **① 부터 reset**. ㉓-㉞ 모두 삭제, HAL 분석 결과는 새 numbering 으로 reintroduce.
 
-3. **㉗ static option-prevalence 와 ㉙ miss decomposition 의 운명**: 이 plan 은 *둘 다 삭제* 결정. user 가 보존 원하면 Phase G 에서 새 numbering 으로 reintroduce.
+3. ✅ **㉗ static option-prevalence 와 ㉙ miss decomposition**: user 결정 — *둘 다 삭제*.
 
 4. **Paper title commitment**: Phase G 의 새 outline 에서 결정 — 본 plan 은 두 후보 제시.
 
