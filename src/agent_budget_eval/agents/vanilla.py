@@ -4,18 +4,24 @@ This is the Phase 0d baseline. The headline metric line in `references/project.m
 ('cost-of-pass on a Pareto sweep') is measured against agents like this one
 *before* any budget conditioning is applied.
 
-Design:
-- Backend: vllm OpenAI-compatible server (default `http://127.0.0.1:8000/v1`)
+Design (B-as-env-step rework, 2026-04-26):
+- Backend: vllm OpenAI-compatible server (default `http://127.0.0.1:8001/v1`)
   on GPU 1, model `Qwen/Qwen2.5-VL-7B-Instruct`.
 - Prompt format: a single system message and a single user message per turn.
   No conversation history is fed back — each turn is conditioned only on the
   current observation. This is the right baseline before measuring whether
-  short-context is the bottleneck (Phase 1+).
+  short-context is the bottleneck.
 - Output format: strictly `action[arg]`, e.g. `search[shoes]` or `click[b09xxx]`.
 - Image policy: every URL in `Observation.image_urls` is passed as an
   `image_url` content block. On a search page that's N thumbnails.
 - Token counting: `response.usage.{prompt_tokens, completion_tokens}` from
   the vllm response — these include image tokens.
+- Budget semantics: `env_step_budget` is the maximum number of env steps
+  the agent is allowed to spend on this episode. Every invocation of
+  `env.step(...)` (whether the action was valid or not) consumes one unit.
+  When the budget is exhausted before `done=True`, the episode terminates
+  with whatever reward the env last reported (typically 0.0). There is no
+  fallback / forced-commit policy.
 """
 from __future__ import annotations
 
@@ -65,6 +71,7 @@ class StepRecord:
     reward: float
     done: bool
     parse_failed: bool = False
+    invalid: bool = False
 
 
 @dataclass
@@ -76,18 +83,18 @@ class EpisodeRecord:
     final_reward: float = 0.0
     done: bool = False
     n_steps: int = 0
-    # WebShop session ID — needed by Phase 1 oracle to replay this trajectory
-    # against the same goal. Set by the caller (e.g. baseline driver) so we
-    # have a deterministic session-to-goal mapping; stays None if not used.
+    invalid_action_count: int = 0
+    terminated_by: str = ""  # "done" | "budget_exhausted"
+    # WebShop session ID — set by the caller for deterministic session-to-goal
+    # replay across runs. None when the env's default session-cycling is used.
     session: Optional[str] = None
-    # Phase 2: deterministic forced-commit fallback when budget exhausts and
-    # the agent has not yet clicked Buy Now. These are env steps with no LLM
-    # cost — recorded separately so `steps` stays the LLM-driven trajectory
-    # (Phase 1 oracle replay still works on `steps`).
-    commit_fallback_actions: list[str] = field(default_factory=list)
-    commit_fallback_rewards: list[float] = field(default_factory=list)
-    n_commit_fallback_steps: int = 0
-    commit_fallback_done: bool = False
+
+    @property
+    def env_step_count(self) -> int:
+        """Alias for `n_steps`. Number of `env.step(...)` calls actually made
+        on this episode (each call consumes one unit of budget regardless of
+        whether the action was valid)."""
+        return self.n_steps
 
 
 def _format_user_text(obs: Observation) -> str:
@@ -144,14 +151,14 @@ class VanillaAgent:
         model: str = DEFAULT_MODEL,
         max_tokens: int = 64,
         temperature: float = 0.0,
-        max_steps: int = 15,
+        env_step_budget: int = 15,
     ) -> None:
         self.env = env
         self.client = client or OpenAI(base_url=DEFAULT_VLLM_BASE_URL, api_key="EMPTY")
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature
-        self.max_steps = max_steps
+        self.env_step_budget = env_step_budget
 
     def _format_user_text_for_step(self, obs: Observation, step: int) -> str:
         """Hook for subclasses (e.g. BudgetConditionedAgent) to inject a
@@ -188,61 +195,17 @@ class VanillaAgent:
         usage = resp.usage
         return action, raw, usage.prompt_tokens, usage.completion_tokens, parsed is None
 
-    def _run_commit_fallback(
-        self,
-        ep: EpisodeRecord,
-        obs: Observation,
-        max_commit_steps: int,
-        option_aware: bool = False,
-    ) -> None:
-        """Deterministic fallback after the budget is exhausted.
-
-        Default reuses `oracle.forced_commit_action` (buy_now > search >
-        first_asin > first_non_nav) — Phase 2 policy. With `option_aware=True`,
-        uses `option_aware.OptionAwareCommitter` instead, which on a product
-        page selects matching options before clicking Buy Now (Phase 3b).
-        Either way, fallback steps go into `commit_fallback_*` fields and
-        cost zero LLM tokens.
-        """
-        # Deferred imports to avoid a circular reference at module load.
-        if option_aware:
-            from ..option_aware import OptionAwareCommitter
-
-            committer = OptionAwareCommitter()
-            policy = committer.next_action
-        else:
-            from ..oracle import forced_commit_action
-
-            policy = forced_commit_action
-
-        for _ in range(max_commit_steps):
-            action = policy(obs)
-            if action is None:
-                break
-            new_obs, info = self.env.step(action)
-            ep.commit_fallback_actions.append(action)
-            ep.commit_fallback_rewards.append(info.reward)
-            ep.final_reward = info.reward
-            obs = new_obs
-            if info.done:
-                ep.commit_fallback_done = True
-                ep.done = True
-                break
-        ep.n_commit_fallback_steps = len(ep.commit_fallback_actions)
-
     def run_episode(
         self,
         session: Optional[str] = None,
         instruction_text: Optional[str] = None,
-        commit_on_exhaust: bool = False,
-        max_commit_steps: int = 6,
-        option_aware_commit: bool = False,
     ) -> EpisodeRecord:
         obs = self.env.reset(session=session, instruction_text=instruction_text)
         ep = EpisodeRecord(initial_observation=obs.text, session=session)
-        for step in range(self.max_steps):
+        for step in range(self.env_step_budget):
             action, raw, p_toks, c_toks, parse_failed = self._generate_action_at_step(obs, step)
             new_obs, info = self.env.step(action)
+            invalid = bool(info.info and info.info.get("invalid"))
             ep.steps.append(
                 StepRecord(
                     step=step,
@@ -256,20 +219,22 @@ class VanillaAgent:
                     reward=info.reward,
                     done=info.done,
                     parse_failed=parse_failed,
+                    invalid=invalid,
                 )
             )
             ep.total_prompt_tokens += p_toks
             ep.total_completion_tokens += c_toks
             ep.final_reward = info.reward
+            if invalid:
+                ep.invalid_action_count += 1
             obs = new_obs
             if info.done:
                 ep.done = True
+                ep.terminated_by = "done"
                 break
         ep.n_steps = len(ep.steps)
-        if commit_on_exhaust and not ep.done:
-            self._run_commit_fallback(
-                ep, obs, max_commit_steps, option_aware=option_aware_commit
-            )
+        if not ep.done:
+            ep.terminated_by = "budget_exhausted"
         return ep
 
     def _generate_action(self, obs: Observation) -> tuple[str, str, int, int, bool]:
