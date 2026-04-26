@@ -90,7 +90,7 @@ def extract_goal_options(observation: str) -> dict[str, str]:
 
 
 # Phase 3d-i: synonym table + prefix-strip rules. Captures the "weird
-# color name" failures from ㉙ (`xnj-tshirt334-gray`, `e-purple`,
+# color name" failures (`xnj-tshirt334-gray`, `e-purple`,
 # `heather grey`) that the original substring-containment matcher missed.
 _COLOR_SYNONYMS: dict[str, str] = {
     "grey": "gray",
@@ -152,7 +152,7 @@ def _match_option_clickable(
 
     Tries exact match first (case-insensitive), then substring containment
     in either direction, then the same checks against synonym/prefix-strip
-    variants of the spec value (Phase 3d-i, ㉛). Skips already-clicked or
+    variants of the spec value. Skips already-clicked or
     non-option clickables.
     """
     variants = _normalize_spec_value(spec_value)

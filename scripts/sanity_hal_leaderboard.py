@@ -1,7 +1,7 @@
 """Phase F1 — lightweight sanity check for the existing HAL leaderboard data.
 
 The framework rework (Phase A/B) didn't touch `runs/hal_leaderboard/` —
-the leaderboard analysis (㉝) is independent of the WebShop env. This script
+the leaderboard analysis (⑥) is independent of the WebShop env. This script
 just re-reads the saved `leaderboard.json` + `pareto.json`, asserts the
 expected headline numbers (32 agents, 26 dominated, 6 on frontier, 15
 matched-model pairs) still hold, and prints them.
