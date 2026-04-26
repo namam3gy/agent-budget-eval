@@ -47,3 +47,6 @@ wandb/
 
 # Per-project Claude Code local state (scheduled tasks, etc.)
 .claude/
+
+# Git worktrees
+.worktrees/
