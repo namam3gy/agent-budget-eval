@@ -65,19 +65,29 @@ Three contributions, in priority order:
 
 ## Part 3 — Concrete Experiment Plan
 
-> **2026-04-26 reset**: This section was invalidated by the B-as-env-step rework.
-> The new framework's experiment plan lives in `docs/experiments/2026_04_26_env_step_rework_plan_ko.md`.
-> Phase G of that plan will repopulate this section with the new framework's outcome.
+The new B-as-env-step framework's experiment plan executed across four phases (C–F). Each phase ran on a controlled WebShop testbed (Qwen2.5-VL-7B-Instruct, two-Python-env split, HTTP bridge) with paired evaluation on the same 100 sessions per cell, no fallback, and B = env step. Findings ①–⑥ in `docs/insights/insights.md` are the outcome.
+
+**Phase C — Vanilla budget sweep.** Three conditions (`vanilla` / `budget_prompt` / `image_blind`) × six budgets (B ∈ {3, 4, 6, 8, 10, 15}) × n=100. The headline metric is cost-of-pass(loose) at three reward thresholds (loose > 0, medium ≥ 0.5, strict = 1.0), with paired sign-tests for vanilla vs budget_prompt and image_blind vs vanilla on the same session set. Conclusion (finding ②): vanilla is structurally broken at every B (loose 0–9 %, cost-of-pass 60 k–273 k tokens); budget_prompt's "Remaining steps" hint plateaus at ~22 % loose; budget alone never lifts the cost-of-pass to a usable level. Heritage ⑮ "anti-calibration flip at b=3" tested directly at B=3 cell — refute.
+
+**Phase D — Architecture comparison.** Four architectures (`rule_based` / `hybrid` / `hybrid_option_aware` / `vanilla`) at B=15 × n=100, paired on the same session set. Conclusion (finding ①, the project's headline): a *vanilla LLM-driven agent (24 k tokens / episode) underperforms a rule-based agent (0 LLM calls)* with paired sign-test p = 4.6 × 10⁻¹⁶. The HybridOptionAware architecture (1 LLM call to generate the search query + rule-based navigation + deterministic option matching) reaches 50 % strict success at 178 tokens / episode — a Pareto cost-of-pass(strict) of 356 tokens. Architecture choice dominates budget choice by two orders of magnitude on cost-of-pass.
+
+**Phase E — Ablations (image-blind, mechanism, cohort).** Three diagnostics on the same 100 sessions: (1) image_blind vs vanilla paired sign-test (finding ③) — image modality contributes ~0 reward; image_blind saves 64 % tokens but the broken vanilla architecture limits the value of those savings. (2) Step-1 LLM action breakdown (finding ④) — vanilla allocates step 1 between search (30 %) and click_asin (70 %), with 0 % buy_now; the architecture has no commit intent. (3) Easy/hard cohort split by goal-text spec count (finding ⑤) — easy cohort earns 1.5–2× higher reward than hard at every condition; budget does not close the gap. Heritage ⑪ "saves hard" — direction-refute. Heritage ㉒ "image-content blind" — strongly corroborated.
+
+**Phase F — HAL GAIA leaderboard sanity (preserved).** External validation on framework-independent public data (32 GAIA agents, 2026-04-25 snapshot). Conclusion (finding ⑥): 26/32 agents Pareto-dominated on cost vs accuracy; the entire 6-point Pareto frontier is the leaner framework (HAL Generalist Agent), zero from HF Open Deep Research; same-model paired (15 LLMs) shows leaner wins cost-of-pass on 14/15 with median 3.3× advantage. The architecture-dominates-budget pattern from finding ① replicates *across benchmark structure* — WebShop retrieval-shopping → GAIA multi-tool research.
+
+**Operational rule (from cumulative conclusion).** Bound the LLM's role to one retrieval call; handle every subsequent navigation, matching, and stopping decision with a deterministic policy. This is a strengthening of the prior project's operational rule ("don't let the LLM reissue retrieval calls"): the first retrieval call should also not be embedded in a fully LLM-driven architecture.
 
 ---
 
 ## Part 4 — Paper framing
 
-TBD: title decided in Phase G after new framework results.
+**Working title (committed)**: *"Cost-of-pass for VLM agents: a Pareto evaluation of architecture choices on WebShop"*.
+
+The methodological framing is broad (cost-of-pass evaluation protocol for VLM web/GUI agents) and the empirical contribution is the architecture-vs-budget comparison that surfaces an order-of-magnitude effect dominating the conventional budget knob. Two backup candidates if peer review pushes for an empirical title: "When LLM iteration helps and when it doesn't: a Pareto study on WebShop" and "Budget vs architecture: which lever moves cost-of-pass for VLM web agents?".
 
 Primary venue: **EMNLP 2026** (June deadline). Calibration/abstention/efficiency papers fit naturally. Backup: NeurIPS 2026 if the policy-learning component matures into a method-heavy contribution.
 
-The single biggest predictor of acceptance is whether reviewers see, on page one, a Pareto curve that no competitor paper can produce — current VLM agent papers report a single operating point; we report the curve.
+The single biggest predictor of acceptance is whether reviewers see, on page one, a Pareto curve that no competitor paper can produce — current VLM agent papers report a single operating point; we report the curve. Page-1 figure: `budget_sweep_pareto.png` (controlled WebShop sweep) side-by-side with `architecture_pareto.png` (architecture comparison at B=15). The juxtaposition shows that varying budget moves cost-of-pass by a fraction of a decade while varying architecture moves it by two decades.
 
 ## Conclusion
 

@@ -65,19 +65,29 @@
 
 ## Part 3 — 구체 실험 계획
 
-> **2026-04-26 리셋**: 이 섹션은 B-as-env-step rework 로 무효화됨.
-> 새 프레임워크의 실험 계획은 `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` 에 위치.
-> 해당 계획의 Phase G 에서 새 프레임워크의 결과로 이 섹션을 재구성할 예정.
+새 B-as-env-step 프레임워크의 실험 계획은 4 phase (C–F) 로 실행됨. 각 phase 는 통제된 WebShop testbed (Qwen2.5-VL-7B-Instruct, two-Python-env split, HTTP bridge) 위에서 cell 당 같은 100 session 의 paired 평가, fallback 없음, B = env step 기준으로 진행. `docs/insights/insights_ko.md` 의 finding ①–⑥ 가 그 산출.
+
+**Phase C — Vanilla budget sweep.** 3 condition (`vanilla` / `budget_prompt` / `image_blind`) × 6 budget (B ∈ {3, 4, 6, 8, 10, 15}) × n=100. 헤드라인 metric 은 cost-of-pass(loose) — 3 reward threshold (loose > 0, medium ≥ 0.5, strict = 1.0) 에서 측정, vanilla vs budget_prompt 와 image_blind vs vanilla 의 paired sign-test 를 같은 session set 위에서 실시. 결론 (finding ②): vanilla 는 모든 B 에서 구조적으로 broken (loose 0–9 %, cost-of-pass 60 k–273 k 토큰); budget_prompt 의 "Remaining steps" hint 가 ~22 % loose 에서 plateau; budget 만 늘려서는 cost-of-pass 를 사용 가능 수준까지 끌어올리지 못함. Heritage ⑮ "anti-calibration flip at b=3" 가 B=3 cell 에서 직접 검증 — refute.
+
+**Phase D — Architecture comparison.** 4 architecture (`rule_based` / `hybrid` / `hybrid_option_aware` / `vanilla`) at B=15 × n=100, 같은 session set 위에서 paired. 결론 (finding ①, 본 프로젝트의 headline): *vanilla LLM-driven agent (24 k 토큰 / episode) 가 rule-based agent (0 LLM 호출) 보다 못함*, paired sign-test p = 4.6 × 10⁻¹⁶. HybridOptionAware architecture (search query 생성 1 LLM 호출 + rule-based navigation + 결정론적 option matching) 가 strict 50 % 성공 / 178 tokens / episode 도달 — Pareto cost-of-pass(strict) = 356 tokens. Architecture 선택이 budget 선택을 cost-of-pass 상에서 두 자릿수 dominate.
+
+**Phase E — Ablation (image-blind, mechanism, cohort).** 같은 100 session 위 3 진단: (1) image_blind vs vanilla paired sign-test (finding ③) — 이미지 modality 가 reward 에 ~0 기여; image_blind 가 64 % 토큰 절약하지만 broken vanilla architecture 가 그 절약의 가치 제한. (2) Step-1 LLM action 분해 (finding ④) — vanilla 의 step 1 이 search (30 %) vs click_asin (70 %) 로 분포, buy_now 는 0 %; architecture 가 commit 의도를 갖지 못함. (3) Goal text spec count 별 easy/hard cohort split (finding ⑤) — easy cohort 가 모든 condition 에서 hard 보다 1.5–2× 높은 reward; budget 늘려도 gap 안 좁아짐. Heritage ⑪ "saves hard" — direction-refute. Heritage ㉒ "image-content blind" — strongly corroborated.
+
+**Phase F — HAL GAIA leaderboard sanity (preserved).** Framework-independent public 데이터 (32 GAIA agent, 2026-04-25 snapshot) 의 external validation. 결론 (finding ⑥): 26/32 agent 가 cost vs accuracy 에서 Pareto-dominated; 6-point Pareto frontier 전체가 leaner framework (HAL Generalist Agent), HF Open Deep Research 에서 0 점; same-model paired (15 LLMs) 에서 leaner 가 cost-of-pass 14/15 win, median 3.3× advantage. Finding ① 의 architecture-dominates-budget 패턴이 *벤치마크 구조 사이에서* replicate — WebShop retrieval-shopping → GAIA multi-tool research.
+
+**운영 규칙 (cumulative conclusion).** LLM 의 역할을 retrieval call 한 번에 bound; 그 외 모든 navigation·matching·stopping 결정은 결정론적 정책으로. 이전 프로젝트의 운영 규칙 ("LLM 이 retrieval call 을 재발행 못하게 하라") 의 strengthening: 첫 retrieval call 도 fully LLM-driven architecture 에 embed 하지 말라.
 
 ---
 
 ## Part 4 — Paper framing
 
-TBD: 새 프레임워크 결과 후 Phase G 에서 title 결정 예정.
+**Working title (committed)**: *"Cost-of-pass for VLM agents: a Pareto evaluation of architecture choices on WebShop"*.
+
+방법론 framing 은 broad (VLM web/GUI agent 의 cost-of-pass evaluation protocol) 이고, 경험적 contribution 은 통상적인 budget knob 을 dominate 하는 한 자릿수 차이를 보이는 architecture-vs-budget 비교. peer review 가 empirical title 을 push 할 경우 두 백업 후보: "When LLM iteration helps and when it doesn't: a Pareto study on WebShop" 와 "Budget vs architecture: which lever moves cost-of-pass for VLM web agents?".
 
 주된 venue: **EMNLP 2026** (6월 deadline). Calibration/abstention/efficiency paper가 자연스럽게 fit. 백업: policy-learning component가 method-heavy contribution으로 성숙하면 NeurIPS 2026.
 
-수락의 가장 큰 단일 predictor는 reviewer가 page 1에서 어떤 competitor paper도 만들 수 없는 Pareto curve를 보는지 — 현 VLM agent paper는 단일 operating point 보고; 우리는 곡선 보고.
+수락의 가장 큰 단일 predictor는 reviewer가 page 1에서 어떤 competitor paper도 만들 수 없는 Pareto curve를 보는지 — 현 VLM agent paper는 단일 operating point 보고; 우리는 곡선 보고. Page-1 figure: `budget_sweep_pareto.png` (통제된 WebShop sweep) 옆에 `architecture_pareto.png` (architecture comparison at B=15). 두 그림의 병치가 budget 변경은 cost-of-pass 를 1 decade 의 일부만 움직이고, architecture 변경은 두 decade 움직이는 것을 보임.
 
 ## 결론
 
