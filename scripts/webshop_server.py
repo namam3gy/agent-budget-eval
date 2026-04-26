@@ -91,13 +91,35 @@ def step(req: StepReq) -> dict:
     env = _ensure_env()
     if _env is None:
         raise HTTPException(status_code=409, detail="env not reset")
-    obs, reward, done, info = env.step(req.action)
+    try:
+        obs, reward, done, info = env.step(req.action)
+        try:
+            available_actions = env.get_available_actions()
+        except Exception as e:
+            available_actions = {"has_search_bar": False, "clickables": []}
+            info = dict(info) if info else {}
+            info["available_actions_error"] = repr(e)
+    except Exception as e:
+        # WebShop has known fragility on some product pages (e.g.
+        # KeyError: 'options'). Convert internal env errors to a
+        # graceful done-with-reward-0 so the sweep doesn't lose tasks.
+        try:
+            obs = env.observation
+        except Exception:
+            obs = ""
+        return {
+            "observation": obs,
+            "reward": 0.0,
+            "done": True,
+            "info": {"env_error": repr(e), "terminated_by": "env_error"},
+            "available_actions": {"has_search_bar": False, "clickables": []},
+        }
     return {
         "observation": obs,
         "reward": reward,
         "done": done,
         "info": info,
-        "available_actions": env.get_available_actions(),
+        "available_actions": available_actions,
     }
 
 
