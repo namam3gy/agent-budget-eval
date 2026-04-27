@@ -33,10 +33,10 @@ src/agent_budget_eval/         # core engine (env wrapper + policy interface)
 scripts/                       # executable drivers (preprocessing, runners, analysis)
 notebooks/                     # demo / exploration notebooks
 docs/figures/                  # tracked headline figures
-docs/insights/                 # insights.md (EN) + insights_ko.md (KO)
+docs/insights/                 # insights.md
 docs/experiments/              # per-experiment write-ups
-references/project.md / project_ko.md   # paper-scope plan (frozen reference)
-references/roadmap.md / roadmap_ko.md   # living progress tracker
+references/project.md          # paper-scope plan (frozen reference)
+references/roadmap.md          # living progress tracker
 configs/                       # YAML run configs
 tests/                         # unit/integration tests
 ```
@@ -80,7 +80,6 @@ bash scripts/post_sweep_automation.sh
 
 - All work uses `uv`. Run Python through `uv run python ...` from inside this project.
 - Python ≥ 3.11. Pin in `.python-version`.
-- **Bilingual docs** (Rule 7): every markdown in `references/` and `docs/insights/` has both an English base (`foo.md`) and a Korean twin (`foo_ko.md`). When updating one, update the other so they stay in sync.
 - **Terminal output language** (Rule 9): all *work* (code, comments, identifiers) is English; *terminal messages to the user* are Korean.
 - **GPU selection**: prepend `CUDA_VISIBLE_DEVICES=1` to model-running commands. GPU 0 on this host is heavily contended.
 - **Output artifacts** (`data/`, `preproc/`, `output/`, `checkpoints/`, `runs/`) are gitignored. Reproduce via the documented pipeline.

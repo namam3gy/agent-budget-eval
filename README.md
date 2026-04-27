@@ -98,10 +98,10 @@ src/agent_budget_eval/        # core engine
 scripts/                      # drivers + analyses
 notebooks/                    # demo / walkthrough (rebuilt in Phase G)
 docs/figures/                 # tracked headline figures
-docs/insights/                # findings (EN + KO twins)
+docs/insights/                # findings
 docs/experiments/             # per-experiment design docs + active rework plan
-references/project{,_ko}.md   # paper-scope plan
-references/roadmap{,_ko}.md   # living progress tracker
+references/project.md         # paper-scope plan
+references/roadmap.md         # living progress tracker
 configs/                      # YAML run configs
 tests/                        # 80+ tests
 CLAUDE.md                     # project rules for Claude Code
