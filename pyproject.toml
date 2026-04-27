@@ -29,8 +29,11 @@ vllm = [
     "vllm>=0.19",
 ]
 # OpenAI-compatible client used by agents to talk to the vllm server.
+# `resmgr` provides `vllm_client(...)` — a shared-daemon-managed alternative
+# to launching our own vllm server. Returns a pre-configured `openai.OpenAI`.
 agent = [
     "openai>=1.50",
+    "resmgr @ file:///mnt/ddn/prod-runs/thyun.park/src/resmgr",
 ]
 webshop = [
     # WebShop env (princeton-nlp/WebShop). The package is installed from a Git

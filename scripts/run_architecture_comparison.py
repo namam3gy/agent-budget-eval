@@ -41,8 +41,8 @@ from agent_budget_eval.agents.hybrid_option_aware import HybridOptionAwareAgent
 from agent_budget_eval.agents.rule_based import RuleBasedAgent
 from agent_budget_eval.agents.vanilla import (
     DEFAULT_MODEL,
-    DEFAULT_VLLM_BASE_URL,
     VanillaAgent,
+    default_vllm_client,
 )
 from agent_budget_eval.env import WebShopEnv
 
@@ -74,46 +74,47 @@ def _build_agent(
     env: WebShopEnv,
     env_step_budget: int,
     model: str,
-    vllm_base_url: str,
     temperature: float,
 ):
     """Factory. RuleBasedAgent does NOT take a client — branch first so we
-    don't pay the `client.models.list()` round-trip when running the rule
-    architecture."""
+    don't pay the daemon round-trip when running the rule architecture."""
     if architecture == "rule_based":
         return RuleBasedAgent(env=env, env_step_budget=env_step_budget)
 
-    from openai import OpenAI
-
-    client = OpenAI(base_url=vllm_base_url, api_key="EMPTY")
+    client = default_vllm_client()
     served = [m.id for m in client.models.list().data]
+    print(f"vllm base_url: {client.base_url}")
     print(f"vllm models: {served}")
 
     if architecture == "vanilla":
-        return VanillaAgent(
+        agent = VanillaAgent(
             env=env,
             client=client,
             model=model,
             temperature=temperature,
             env_step_budget=env_step_budget,
         )
-    if architecture == "hybrid":
-        return HybridAgent(
+    elif architecture == "hybrid":
+        agent = HybridAgent(
             env=env,
             client=client,
             model=model,
             temperature=temperature,
             env_step_budget=env_step_budget,
         )
-    if architecture == "hybrid_option_aware":
-        return HybridOptionAwareAgent(
+    elif architecture == "hybrid_option_aware":
+        agent = HybridOptionAwareAgent(
             env=env,
             client=client,
             model=model,
             temperature=temperature,
             env_step_budget=env_step_budget,
         )
-    raise ValueError(f"unknown architecture: {architecture}")
+    else:
+        raise ValueError(f"unknown architecture: {architecture}")
+    # Stash the URL so main() can record it in meta.json without re-allocating.
+    agent._vllm_base_url = str(client.base_url)
+    return agent
 
 
 def main() -> int:
@@ -122,7 +123,6 @@ def main() -> int:
     parser.add_argument("--env-step-budget", type=int, required=True)
     parser.add_argument("--n-tasks", type=int, default=100)
     parser.add_argument("--model", default=DEFAULT_MODEL)
-    parser.add_argument("--vllm-base-url", default=DEFAULT_VLLM_BASE_URL)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument(
         "--out-dir",
@@ -140,7 +140,6 @@ def main() -> int:
         env=env,
         env_step_budget=args.env_step_budget,
         model=args.model,
-        vllm_base_url=args.vllm_base_url,
         temperature=args.temperature,
     )
 
@@ -156,7 +155,7 @@ def main() -> int:
         "env_step_budget": args.env_step_budget,
         "budget": args.env_step_budget,  # alias for downstream analyzers
         "model": args.model if args.architecture != "rule_based" else None,
-        "vllm_base_url": args.vllm_base_url if args.architecture != "rule_based" else None,
+        "vllm_base_url": getattr(agent, "_vllm_base_url", None),
         "temperature": args.temperature,
         "n_tasks": args.n_tasks,
         "git_sha": _git_sha(),

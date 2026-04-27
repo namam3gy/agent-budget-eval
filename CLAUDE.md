@@ -59,10 +59,11 @@ uv sync
 
 # Long-running servers (background)
 scripts/start_webshop_server.sh &      # bridge :8765
-VLLM_GPU_UTIL=0.35 scripts/start_vllm.sh &  # vllm :8001 on GPU 1
+# vllm is owned by the resmgr daemon — verify with: resmgr daemon status
+# (default_vllm_client() blocks until the daemon-managed server is ready)
 
 # Smoke test
-CUDA_VISIBLE_DEVICES=1 uv run python scripts/run_vanilla_smoke.py \
+uv run python scripts/run_vanilla_smoke.py \
     --n-tasks 2 --env-step-budget 8
 
 # Phase C — vanilla budget sweep (~60 min)

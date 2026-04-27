@@ -5,8 +5,9 @@ This is the Phase 0d baseline. The headline metric line in `references/project.m
 *before* any budget conditioning is applied.
 
 Design (B-as-env-step rework, 2026-04-26):
-- Backend: vllm OpenAI-compatible server (default `http://127.0.0.1:8001/v1`)
-  on GPU 1, model `Qwen/Qwen2.5-VL-7B-Instruct`.
+- Backend: vllm OpenAI-compatible server, allocated via `resmgr.vllm_client(...)`
+  (the resmgr daemon owns the vllm process and shares it across projects).
+  Model: `Qwen/Qwen2.5-VL-7B-Instruct`.
 - Prompt format: a single system message and a single user message per turn.
   No conversation history is fed back — each turn is conditioned only on the
   current observation. This is the right baseline before measuring whether
@@ -34,8 +35,34 @@ from openai import OpenAI
 from ..env import Observation, WebShopEnv
 
 
-DEFAULT_VLLM_BASE_URL = "http://127.0.0.1:8001/v1"  # 8000 is evo_agents' Qwen2.5-32B
 DEFAULT_MODEL = "Qwen/Qwen2.5-VL-7B-Instruct"
+
+# Launch flags forwarded to `vllm serve` by the resmgr daemon. These match the
+# legacy scripts/start_vllm.sh defaults:
+#   - max_model_len=32768: covers a search-results page (~10 thumbnails) +
+#     text observation. Raise if batching concurrent requests.
+#   - mm_processor_cache_gb=0: disables vllm's multimodal preprocessor cache,
+#     which has a known assertion bug in vllm 0.19.1 under high-volume image
+#     traffic. We don't benefit from caching anyway (each step's images are
+#     unique).
+#   - mm_processor_kwargs={"max_pixels": 200704}: caps image tokens at
+#     256*28*28 so a search-results page stays inside max_model_len.
+_VLLM_LAUNCH_KWARGS = {
+    "max_model_len": 32768,
+    "mm_processor_cache_gb": 0,
+    "mm_processor_kwargs": {"max_pixels": 200704},
+}
+
+
+def default_vllm_client() -> OpenAI:
+    """Resolve the project's vllm client through the resmgr daemon.
+
+    Blocks until the model is being served (cold-launch on first call,
+    instant on subsequent calls / wake from sleep). Same `(model, kwargs)`
+    tuple ⇒ one shared server across projects."""
+    from resmgr import vllm_client
+
+    return vllm_client(DEFAULT_MODEL, **_VLLM_LAUNCH_KWARGS)
 
 SYSTEM_PROMPT = (
     "You are a shopping agent on the WebShop website. Each turn you see the "
@@ -154,7 +181,7 @@ class VanillaAgent:
         env_step_budget: int = 15,
     ) -> None:
         self.env = env
-        self.client = client or OpenAI(base_url=DEFAULT_VLLM_BASE_URL, api_key="EMPTY")
+        self.client = client or default_vllm_client()
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature

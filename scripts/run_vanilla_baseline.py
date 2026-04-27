@@ -7,9 +7,9 @@ distribution, total token cost, and cost-of-pass.
 Aggregation lives in `scripts/analyze_phase0e.py` so this script stays a
 straight runner that just emits trajectories.jsonl + a small run-meta file.
 
-Prereqs (both must be running):
+Prereqs:
   scripts/start_webshop_server.sh &        # bridge :8765
-  scripts/start_vllm.sh           &        # vllm  :8001
+  resmgr daemon status                     # daemon owns vllm
 
 Usage:
   uv run python scripts/run_vanilla_baseline.py [--n-tasks 100] [--env-step-budget 15]
@@ -28,8 +28,8 @@ from pathlib import Path
 
 from agent_budget_eval.agents.vanilla import (
     DEFAULT_MODEL,
-    DEFAULT_VLLM_BASE_URL,
     VanillaAgent,
+    default_vllm_client,
 )
 from agent_budget_eval.env import WebShopEnv
 
@@ -39,7 +39,6 @@ def main() -> int:
     parser.add_argument("--n-tasks", type=int, default=100)
     parser.add_argument("--env-step-budget", type=int, default=15)
     parser.add_argument("--model", default=DEFAULT_MODEL)
-    parser.add_argument("--vllm-base-url", default=DEFAULT_VLLM_BASE_URL)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--out-dir", type=Path, default=Path("runs/phase0e_baseline"))
     args = parser.parse_args()
@@ -47,10 +46,9 @@ def main() -> int:
     env = WebShopEnv()
     print(f"env info: {env.info()}")
 
-    from openai import OpenAI
-
-    client = OpenAI(base_url=args.vllm_base_url, api_key="EMPTY")
+    client = default_vllm_client()
     served = [m.id for m in client.models.list().data]
+    print(f"vllm base_url: {client.base_url}")
     print(f"vllm models: {served}")
 
     agent = VanillaAgent(
@@ -71,7 +69,7 @@ def main() -> int:
         "phase": "0e",
         "agent": "vanilla",
         "model": args.model,
-        "vllm_base_url": args.vllm_base_url,
+        "vllm_base_url": str(client.base_url),
         "temperature": args.temperature,
         "n_tasks": args.n_tasks,
         "env_step_budget": args.env_step_budget,

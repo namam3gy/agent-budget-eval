@@ -1,8 +1,8 @@
 """Vanilla VLM agent smoke test on a small number of WebShop tasks.
 
-Prereqs (both must be running):
+Prereqs:
   scripts/start_webshop_server.sh &   # bridge on :8765
-  scripts/start_vllm.sh           &   # vllm on :8000
+  resmgr daemon status                # daemon manages vllm; first call cold-launches
 
 Usage:
   uv run python scripts/run_vanilla_smoke.py [--n-tasks 2] [--env-step-budget 15]
@@ -23,8 +23,8 @@ from pathlib import Path
 
 from agent_budget_eval.agents.vanilla import (
     DEFAULT_MODEL,
-    DEFAULT_VLLM_BASE_URL,
     VanillaAgent,
+    default_vllm_client,
 )
 from agent_budget_eval.env import WebShopEnv
 
@@ -34,16 +34,14 @@ def main() -> int:
     parser.add_argument("--n-tasks", type=int, default=2)
     parser.add_argument("--env-step-budget", type=int, default=15)
     parser.add_argument("--model", default=DEFAULT_MODEL)
-    parser.add_argument("--vllm-base-url", default=DEFAULT_VLLM_BASE_URL)
     parser.add_argument("--out-dir", type=Path, default=Path("runs/phase0d_smoke"))
     args = parser.parse_args()
 
     env = WebShopEnv()
     print(f"env info: {env.info()}")
 
-    from openai import OpenAI
-
-    client = OpenAI(base_url=args.vllm_base_url, api_key="EMPTY")
+    client = default_vllm_client()
+    print(f"vllm base_url: {client.base_url}")
     print(f"vllm models: {[m.id for m in client.models.list().data]}")
 
     agent = VanillaAgent(env=env, client=client, model=args.model, env_step_budget=args.env_step_budget)

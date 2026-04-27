@@ -5,18 +5,17 @@
 #   conditions: vanilla, budget_prompt, image_blind
 #   budgets:    3, 4, 6, 8, 10, 15
 #
-# Resilience:
-#   - Each cell is preceded by `ensure_vllm` which curls the OpenAI-compat
-#     `/v1/models` endpoint up to 3× with 5s sleeps. If still down, restarts
-#     vllm via `scripts/start_vllm.sh` (with VLLM_GPU_UTIL=0.35 to coexist
-#     with evo_agents on GPU 1) and waits up to 5 minutes for it to recover.
-#   - Skip-if-exists: if `runs/sweep_phase_c/<COND>/b<B>/<UTC>/trajectories.jsonl`
-#     already exists for any UTC stamp, the cell is skipped. Lets you safely
-#     re-run after partial completion.
+# vllm lifecycle is owned by the resmgr daemon — no health check / restart
+# logic in this script. `default_vllm_client()` blocks until the model is
+# serving (cold-launch on first cell, instant on the rest / wake from sleep).
+# Verify the daemon is up before invocation:  resmgr daemon status
+#
+# Skip-if-exists: if `runs/sweep_phase_c/<COND>/b<B>/<UTC>/trajectories.jsonl`
+# already exists for any UTC stamp, the cell is skipped. Lets you safely
+# re-run after partial completion.
 #
 # Prereqs (must be running before invocation):
 #   scripts/start_webshop_server.sh &   # bridge :8765
-#   scripts/start_vllm.sh &             # vllm  :8001
 #
 # Usage:
 #   bash scripts/run_budget_sweep.sh
@@ -34,27 +33,6 @@ mkdir -p "$ROOT_DIR"
 CONDITIONS=(vanilla budget_prompt image_blind)
 BUDGETS=(3 4 6 8 10 15)
 N_TASKS="${N_TASKS:-100}"
-
-ensure_vllm() {
-  for _ in 1 2 3; do
-    if curl -sf -m 3 http://127.0.0.1:8001/v1/models 2>/dev/null | grep -q "Qwen2.5-VL"; then
-      return 0
-    fi
-    sleep 5
-  done
-  echo "[$(date +%H:%M:%S)] vllm appears down — restarting (VLLM_GPU_UTIL=0.35)"
-  ./scripts/stop_vllm.sh || true
-  VLLM_GPU_UTIL=0.35 nohup ./scripts/start_vllm.sh > /tmp/vllm.log 2>&1 &
-  for _ in $(seq 1 60); do
-    if curl -sf -m 3 http://127.0.0.1:8001/v1/models 2>/dev/null | grep -q "Qwen2.5-VL"; then
-      echo "[$(date +%H:%M:%S)] vllm back up"
-      return 0
-    fi
-    sleep 5
-  done
-  echo "[$(date +%H:%M:%S)] vllm did not come back up in 5 minutes" >&2
-  return 1
-}
 
 cell_has_trajectories() {
   local out="$1"
@@ -79,12 +57,8 @@ for B in "${BUDGETS[@]}"; do
       echo "[$(date +%H:%M:%S)] skip ${COND} b=${B} (already has trajectories under $OUT)" | tee -a "$LOG_FILE"
       continue
     fi
-    if ! ensure_vllm; then
-      echo "[$(date +%H:%M:%S)] aborting sweep — vllm unrecoverable" | tee -a "$LOG_FILE"
-      exit 2
-    fi
     echo "[$(date +%H:%M:%S)] === ${COND} B=${B} starting ===" | tee -a "$LOG_FILE"
-    CUDA_VISIBLE_DEVICES=1 uv run python scripts/run_budget_sweep.py \
+    uv run python scripts/run_budget_sweep.py \
       --condition "$COND" \
       --env-step-budget "$B" \
       --n-tasks "$N_TASKS" \

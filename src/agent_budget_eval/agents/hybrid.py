@@ -33,9 +33,9 @@ from ..env import Observation, WebShopEnv
 from ..option_aware import _LOWER_ASIN_RE, _NAV_CLICKABLES, extract_search_query
 from .vanilla import (
     DEFAULT_MODEL,
-    DEFAULT_VLLM_BASE_URL,
     EpisodeRecord,
     StepRecord,
+    default_vllm_client,
 )
 
 
@@ -73,7 +73,7 @@ class HybridAgent:
                 f"env_step_budget must be a positive int, got {env_step_budget!r}"
             )
         self.env = env
-        self.client = client or OpenAI(base_url=DEFAULT_VLLM_BASE_URL, api_key="EMPTY")
+        self.client = client or default_vllm_client()
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature

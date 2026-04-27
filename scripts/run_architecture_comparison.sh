@@ -7,9 +7,9 @@
 #   hybrid_option_aware   — 1 LLM call + option-aware committer
 #   vanilla               — full LLM-driven (1 call per env step)
 #
-# Same vllm health-check pattern as run_budget_sweep.sh: try /v1/models a few
-# times; if down, restart vllm. RuleBasedAgent does NOT need vllm — but the
-# health check runs anyway since the other three architectures do.
+# vllm lifecycle is owned by the resmgr daemon — no health check / restart
+# logic in this script. RuleBasedAgent does NOT call vllm at all.
+# Verify the daemon is up before invocation:  resmgr daemon status
 #
 # Skip-if-exists: if `runs/arch_comparison/<ARCH>/b<B>/<UTC>/trajectories.jsonl`
 # already exists for any UTC stamp, the cell is skipped.
@@ -28,27 +28,6 @@ mkdir -p "$ROOT_DIR"
 ARCHITECTURES=(rule_based hybrid hybrid_option_aware vanilla)
 B="${B:-15}"
 N_TASKS="${N_TASKS:-100}"
-
-ensure_vllm() {
-  for _ in 1 2 3; do
-    if curl -sf -m 3 http://127.0.0.1:8001/v1/models 2>/dev/null | grep -q "Qwen2.5-VL"; then
-      return 0
-    fi
-    sleep 5
-  done
-  echo "[$(date +%H:%M:%S)] vllm appears down — restarting (VLLM_GPU_UTIL=0.35)"
-  ./scripts/stop_vllm.sh || true
-  VLLM_GPU_UTIL=0.35 nohup ./scripts/start_vllm.sh > /tmp/vllm.log 2>&1 &
-  for _ in $(seq 1 60); do
-    if curl -sf -m 3 http://127.0.0.1:8001/v1/models 2>/dev/null | grep -q "Qwen2.5-VL"; then
-      echo "[$(date +%H:%M:%S)] vllm back up"
-      return 0
-    fi
-    sleep 5
-  done
-  echo "[$(date +%H:%M:%S)] vllm did not come back up in 5 minutes" >&2
-  return 1
-}
 
 cell_has_trajectories() {
   local out="$1"
@@ -72,14 +51,8 @@ for ARCH in "${ARCHITECTURES[@]}"; do
     echo "[$(date +%H:%M:%S)] skip ${ARCH} (already has trajectories under $OUT)" | tee -a "$LOG_FILE"
     continue
   fi
-  if [ "$ARCH" != "rule_based" ]; then
-    if ! ensure_vllm; then
-      echo "[$(date +%H:%M:%S)] aborting — vllm unrecoverable" | tee -a "$LOG_FILE"
-      exit 2
-    fi
-  fi
   echo "[$(date +%H:%M:%S)] === ${ARCH} starting ===" | tee -a "$LOG_FILE"
-  CUDA_VISIBLE_DEVICES=1 uv run python scripts/run_architecture_comparison.py \
+  uv run python scripts/run_architecture_comparison.py \
     --architecture "$ARCH" \
     --env-step-budget "$B" \
     --n-tasks "$N_TASKS" \

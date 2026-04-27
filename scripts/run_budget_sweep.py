@@ -43,8 +43,8 @@ from agent_budget_eval.agents.budget_conditioned import BudgetConditionedAgent
 from agent_budget_eval.agents.image_blind import ImageBlindAgent
 from agent_budget_eval.agents.vanilla import (
     DEFAULT_MODEL,
-    DEFAULT_VLLM_BASE_URL,
     VanillaAgent,
+    default_vllm_client,
 )
 from agent_budget_eval.env import WebShopEnv
 
@@ -87,7 +87,6 @@ def main() -> int:
     parser.add_argument("--env-step-budget", type=int, required=True)
     parser.add_argument("--n-tasks", type=int, default=100)
     parser.add_argument("--model", default=DEFAULT_MODEL)
-    parser.add_argument("--vllm-base-url", default=DEFAULT_VLLM_BASE_URL)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument(
         "--out-dir",
@@ -100,10 +99,9 @@ def main() -> int:
     env = WebShopEnv()
     print(f"env info: {env.info()}")
 
-    from openai import OpenAI
-
-    client = OpenAI(base_url=args.vllm_base_url, api_key="EMPTY")
+    client = default_vllm_client()
     served = [m.id for m in client.models.list().data]
+    print(f"vllm base_url: {client.base_url}")
     print(f"vllm models: {served}")
 
     agent = _build_agent(
@@ -127,7 +125,7 @@ def main() -> int:
         "env_step_budget": args.env_step_budget,
         "budget": args.env_step_budget,  # alias for downstream analyzers
         "model": args.model,
-        "vllm_base_url": args.vllm_base_url,
+        "vllm_base_url": str(client.base_url),
         "temperature": args.temperature,
         "n_tasks": args.n_tasks,
         "git_sha": _git_sha(),

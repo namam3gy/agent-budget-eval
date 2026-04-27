@@ -52,6 +52,7 @@ dependencies = [
 [package.optional-dependencies]
 agent = [
     { name = "openai" },
+    { name = "resmgr" },
 ]
 dev = [
     { name = "ipykernel" },
@@ -89,6 +90,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.33.1" },
+    { name = "resmgr", marker = "extra == 'agent'", directory = "/mnt/ddn/prod-runs/thyun.park/src/resmgr" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
     { name = "scipy", specifier = ">=1.13" },
     { name = "torch", marker = "extra == 'model'", specifier = ">=2.6" },
@@ -3525,6 +3527,15 @@ wheels = [
 ]
 
 [[package]]
+name = "plotext"
+version = "5.3.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c9/d7/f75f397af966fe252d0d34ffd3cae765317fce2134f925f95e7d6725d1ce/plotext-5.3.2.tar.gz", hash = "sha256:52d1e932e67c177bf357a3f0fe6ce14d1a96f7f7d5679d7b455b929df517068e", size = 61967, upload-time = "2024-09-24T15:13:37.728Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f6/1e/12fe7c40cd2099a1f454518754ed229b01beaf3bbb343127f0cc13ce6c22/plotext-5.3.2-py3-none-any.whl", hash = "sha256:394362349c1ddbf319548cfac17ca65e6d5dfc03200c40dfdc0503b3e95a2283", size = 64047, upload-time = "2024-09-24T15:13:36.296Z" },
+]
+
+[[package]]
 name = "pluggy"
 version = "1.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -4430,6 +4441,33 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/5f/a4/98b9c7c6428a668bf7e42ebb7c79d576a1c3c1e3ae2d47e674b468388871/requests-2.33.1.tar.gz", hash = "sha256:18817f8c57c6263968bc123d237e3b8b08ac046f5456bd1e307ee8f4250d3517", size = 134120, upload-time = "2026-03-30T16:09:15.531Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d7/8e/7540e8a2036f79a125c1d2ebadf69ed7901608859186c856fa0388ef4197/requests-2.33.1-py3-none-any.whl", hash = "sha256:4e6d1ef462f3626a1f0a0a9c42dd93c63bad33f9f1c1937509b8c5c8718ab56a", size = 64947, upload-time = "2026-03-30T16:09:13.83Z" },
+]
+
+[[package]]
+name = "resmgr"
+version = "0.1.0"
+source = { directory = "/mnt/ddn/prod-runs/thyun.park/src/resmgr" }
+dependencies = [
+    { name = "aiohttp" },
+    { name = "nvidia-ml-py" },
+    { name = "openai" },
+    { name = "plotext" },
+    { name = "pydantic" },
+    { name = "requests" },
+    { name = "rich" },
+    { name = "vllm" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiohttp", specifier = ">=3.9" },
+    { name = "nvidia-ml-py", specifier = ">=12.0" },
+    { name = "openai", specifier = ">=1.30" },
+    { name = "plotext", specifier = ">=5.2" },
+    { name = "pydantic", specifier = ">=2.5" },
+    { name = "requests", specifier = ">=2.31" },
+    { name = "rich", specifier = ">=13.7" },
+    { name = "vllm", specifier = ">=0.6" },
 ]
 
 [[package]]
