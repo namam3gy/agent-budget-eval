@@ -1,20 +1,18 @@
 """Budget-conditioned agent: vanilla agent + per-turn 'Remaining steps: K of N' header.
 
-Phase 2a. Same architecture as `VanillaAgent` (no history, action-only output,
-all thumbnails) but two prompt-level changes:
+Same architecture as `VanillaAgent` (no history, action-only output, all
+thumbnails). Two prompt-level changes:
 
-1. The system prompt explains there is a fixed step budget and instructs the
-   agent to commit (Buy Now) before it runs out.
+1. The system prompt explains there is a fixed env-step budget and instructs
+   the agent to commit (Buy Now) before it runs out.
 2. Each turn, the user message is prefixed with `[Remaining steps: K of N]`
    so the urgency signal stays fresh — the agent has no conversation history,
    so a static "you have N steps total" set once would be invisible by step 5.
 
-Forced-commit fallback (`commit_on_exhaust=True`) is the same as for the
-hard-truncation baseline — when the budget runs out the deterministic
-`oracle.forced_commit_action` policy takes over with zero LLM cost. That
-isolates the effect of *budget conditioning* from the effect of *having a
-fallback* (a vanilla baseline at the same budget with the same fallback is
-the comparator).
+Budget semantics (B-as-env-step rework, 2026-04-26): N is `env_step_budget`,
+i.e. the maximum number of `env.step(...)` calls the agent is allowed to
+make. K is the count remaining at the start of each turn. There is no
+forced-commit fallback: once K hits 0 the episode ends.
 """
 from __future__ import annotations
 
@@ -37,10 +35,10 @@ BUDGET_SYSTEM_PROMPT = SYSTEM_PROMPT + (
 )
 
 
-def _format_budget_user_text(obs: Observation, step: int, max_steps: int) -> str:
-    remaining = max_steps - step
+def _format_budget_user_text(obs: Observation, step: int, env_step_budget: int) -> str:
+    remaining = env_step_budget - step
     return (
-        f"[Remaining steps: {remaining} of {max_steps}]\n\n"
+        f"[Remaining steps: {remaining} of {env_step_budget}]\n\n"
         + _format_user_text(obs)
     )
 
@@ -52,10 +50,10 @@ class BudgetConditionedAgent(VanillaAgent):
         client: Optional[OpenAI] = None,
         max_tokens: int = 64,
         temperature: float = 0.0,
-        max_steps: int = 8,
+        env_step_budget: int = 8,
         model: Optional[str] = None,
     ) -> None:
-        kwargs = {}
+        kwargs: dict = {}
         if model is not None:
             kwargs["model"] = model
         super().__init__(
@@ -63,7 +61,7 @@ class BudgetConditionedAgent(VanillaAgent):
             client=client,
             max_tokens=max_tokens,
             temperature=temperature,
-            max_steps=max_steps,
+            env_step_budget=env_step_budget,
             **kwargs,
         )
 
@@ -71,4 +69,4 @@ class BudgetConditionedAgent(VanillaAgent):
         return BUDGET_SYSTEM_PROMPT
 
     def _format_user_text_for_step(self, obs: Observation, step: int) -> str:
-        return _format_budget_user_text(obs, step, self.max_steps)
+        return _format_budget_user_text(obs, step, self.env_step_budget)

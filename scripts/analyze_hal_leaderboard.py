@@ -1,10 +1,10 @@
-"""Phase 4 Scope B: HAL leaderboard re-analysis (㉝).
+"""Phase 4 Scope B: HAL leaderboard re-analysis (⑥).
 
 Data fetched from https://hal.cs.princeton.edu/gaia (32 agents as of
 2026-04-25). For each agent we have: name, model, overall accuracy,
 per-level accuracy, total cost in USD, runs count.
 
-The WebShop experiment (㉔ ㉘ ㉚ ㉜) tested "iteration is noise" at the
+The WebShop experiment (now superseded by Phase D architecture comparison) tested "iteration is noise" at the
 *budget-sweep* level: same agent, different B. The HAL data tests it at
 the *framework* level: same model, different agent framework, single
 operating point each. The hypothesis: if "iteration is noise" generalizes,
@@ -169,7 +169,7 @@ def make_pareto_plot(records: list[dict], frontier: list[dict], out_path: Path) 
     plt.xscale("log")
     plt.xlabel("Total cost on GAIA (USD, log scale)")
     plt.ylabel("Accuracy on GAIA (%)")
-    plt.title("HAL leaderboard GAIA: cost vs accuracy across 32 agents (Phase 4 Scope B / ㉝)")
+    plt.title("HAL leaderboard GAIA: cost vs accuracy across 32 agents (Phase 4 Scope B / ⑥)")
     plt.legend(loc="lower right")
     plt.grid(alpha=0.3, which="both")
     plt.tight_layout()
@@ -238,7 +238,7 @@ def main() -> int:
     n_hal_better_cop = sum(1 for p in pairs if p["cop_ratio_hf_over_hal"] > 1.0)
 
     lines = [
-        "Phase 4 Scope B — HAL leaderboard analysis (㉝)",
+        "Phase 4 Scope B — HAL leaderboard analysis (⑥)",
         f"snapshot 2026-04-25, source https://hal.cs.princeton.edu/gaia",
         "",
         f"  total agents:           {len(records)}",

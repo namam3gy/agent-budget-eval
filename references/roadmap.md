@@ -2,13 +2,13 @@
 
 > Living progress-tracking document. **The paper-scope plan lives in [`project.md`](./project.md)** (near-immutable reference); this document tracks how far we've come relative to that plan + next unit of work + insight-mining actions. Updated whenever there is a meaningful change.
 
-Last updated: 2026-04-25 (Phase 2 + 3 fully closed; ㉘–㉛ landed; cumulative conclusion: agent loop is wrong abstraction on WebShop)
+Last updated: 2026-04-26 (B-as-env-step rework, Phase G docs rebuild)
 
 ---
 
 ## 0. One-line summary
 
-Project initialized after pivoting from `vlm_budget_eval/` (single-image MCQ, 18 findings ⑤–㉒). The pivot moves the experimental surface to multi-step agent loops on WebShop, where inference cost actually lives. Nothing is implemented yet — Phase 0 lays down the env wrapper and the first baseline.
+The B-as-env-step rework (2026-04-26) replaced the prior `B = LLM-call count + forced-commit fallback` framework with `B = env step count, no fallback`. Six new findings ①–⑥ landed under the new framework on WebShop and HAL GAIA. Headline: HybridOptionAware (1 LLM call + deterministic option matching) Pareto-dominates the vanilla LLM-driven agent by ~1,460× on cost-of-pass(loose).
 
 ---
 
@@ -17,116 +17,68 @@ Project initialized after pivoting from `vlm_budget_eval/` (single-image MCQ, 18
 | Item | Status | Notes |
 |---|---|---|
 | Repo skeleton | ✅ | `uv init` complete; folder layout matches `vlm_budget_eval/` conventions |
-| `references/project.md` (frozen plan) | ✅ | Cost-of-pass framing, WebShop primary, GAIA cross-domain |
+| `references/project.md` (paper plan) | ✅ | Part 3 filled with new framework outcome, Part 4 title committed |
 | `references/project_ko.md` | ✅ | Korean twin (Rule 7) |
 | `references/roadmap.md` (this doc) | ✅ | living tracker |
 | `references/roadmap_ko.md` | ✅ | Korean twin |
 | `CLAUDE.md` | ✅ | Project-specific rules + heritage from `vlm_budget_eval/` |
-| Memory rules | ⚠️ | TBD this session |
-| WebShop env install | ✅ | Phase 0 |
-| Vanilla baseline | ✅ | Phase 0e |
-| Sufficiency-point oracle | ✅ | Phase 1 (㉓) |
-| Budget-conditional policy | ✅ | Phase 2 (㉔, ㉕) |
-| Pareto curve on WebShop | ✅ | Phase 2 (㉔) |
-| Image-blind ablation | ✅ | Phase 2d (㉖) |
-| GAIA cross-domain | ❌ | Phase 4 |
+| Memory rules | ✅ | Carried over from `vlm_budget_eval/` |
+| **Phase A** — cleanup (invalidated runs / figures / insights / designs) | ✅ 2026-04-26 | Reset notice in `docs/insights/insights{,_ko}.md`, prior 12 findings ㉓–㉞ removed |
+| **Phase B** — code refactor (env, agents, oracle removal, scripts) | ✅ 2026-04-26 | `WebShopEnv` invalid-action no-op + no-fallback; 6 agents (vanilla, budget_prompt, image_blind, rule_based, hybrid, hybrid_option_aware); `OptionAwareCommitter` recast as primitive utility |
+| **Phase C** — new baseline + vanilla budget sweep | ✅ 2026-04-26 | 3 conditions × 6 budgets × n=100 (sweep_phase_c); finding ② written |
+| **Phase D** — 4-architecture comparison @ B=15 | ✅ 2026-04-26 | rule_based / hybrid / hybrid_option_aware / vanilla × n=100 (arch_comparison); finding ① written |
+| **Phase E** — ablations (image-blind, mechanism, cohort) | ✅ 2026-04-26 | Findings ③ ④ ⑤ (paired image_blind, step-1 action breakdown, cohort split) |
+| **Phase F** — HAL leaderboard sanity (preserved) | ✅ 2026-04-26 | Finding ⑥ from preserved `runs/hal_leaderboard/` (framework-independent) |
+| **Phase G** — docs rebuild (insights ①–⑥, roadmap, project, paper outline, README) | 🟡 in progress | G1 EN insights twin done; G3 project Part 3+4 done; G4 paper_outline (KO+EN) done; G2 roadmap (this) in progress |
+| **Phase H** — final verify + handoff (cross-reference grep, branch cleanup) | ⏳ pending | Last sanity pass before merging `feat/env-step-budget` to main |
+| GAIA cross-domain (Phase 4 Scope A — controlled budget sweep on GAIA) | ❌ | Optional future work; Phase F1 observational analysis suffices for paper |
 
 ---
 
 ## 2. Heritage from `vlm_budget_eval/` — predictions to test
 
+> **2026-04-26 reset**: verification pending under the new B-as-env-step framework. The 12 prior findings ㉓–㉞ that touched these predictions were invalidated. The four predictions below remain the heritage we want to test, but with no fallback policy and B = env step.
+
 The 18 findings ⑤–㉒ from the prior project predict — but do not test — the same wasteful behavior in agent loops. The most directly transferable predictions:
 
-- **⑧ "the model fails to recognize 'I already know'"** → predicts that on tasks where the goal was inferable from the first observation (e.g. a goal that exactly matches a returned product title), the agent will keep iterating instead of committing. **Falsifiable on Phase 1 sufficiency-point analysis**.
-- **⑪ "budget hurts easy / saves hard"** → predicts that adding budget to easy-goal tasks lowers reward (model commits to a worse product after revisiting), while adding budget to hard-goal tasks raises reward. **Falsifiable on Phase 2 Pareto by goal difficulty**.
-- **⑮ "anti-calibration flip at b=3"** → predicts a regime change in agent behavior at some intermediate budget where it stops being prudent and starts wasting. **Falsifiable on Phase 2 budget sweep**.
-- **㉒ "vanilla abstention is image-content blind"** → predicts that obscuring product images won't increase the agent's "I'd rather not commit" rate. **Falsifiable on Phase 3 ablation**.
+- **⑧ "the model fails to recognize 'I already know'"** → predicts that on tasks where the goal was inferable from the first observation (e.g. a goal that exactly matches a returned product title), the agent will keep iterating instead of committing. **Falsifiable in the new framework's mechanism diagnostic (rework plan Phase E)**.
+- **⑪ "budget hurts easy / saves hard"** → predicts that adding budget to easy-goal tasks lowers reward (model commits to a worse product after revisiting), while adding budget to hard-goal tasks raises reward. **Falsifiable in the new framework's cohort-stratified analysis (rework plan Phase E)**.
+- **⑮ "anti-calibration flip at b=3"** → predicts a regime change in agent behavior at some intermediate budget where it stops being prudent and starts wasting. **Falsifiable in the new framework's budget sweep (rework plan Phase C)**.
+- **㉒ "vanilla abstention is image-content blind"** → predicts that obscuring product images won't increase the agent's "I'd rather not commit" rate. **Falsifiable in the new framework's image-blind ablation (rework plan Phase E)**.
 
-All four predictions are concrete enough that the first-pass results in Phase 1–2 will already provide directional answers.
+All four predictions are concrete enough that the first-pass results in the new framework's Phase C–E experiments will already provide directional answers.
 
 ---
 
 ## 3. Phase roadmap
 
-Each phase is an independent deliverable. Phase 0–1 require no training; Phase 3 may.
+The new framework's detailed phase plan: `docs/experiments/2026_04_26_env_step_rework_plan_ko.md` (Phases A–H). Section 1 above tracks status. Phases C–F are the *experiment* phases, G–H are *documentation + handoff*.
 
-### Phase 0 — Setup + first vanilla baseline (target: 3 days)
-
-Goal: install WebShop, wrap it in our action/observation interface, run one vanilla Qwen2.5-VL-7B agent on 100 tasks. Confirm we can record per-step input/output token counts and per-task final reward.
-
-**Architectural note (2026-04-25)**: WebShop's pinned 2022-era deps (`torch==1.11.0`, `transformers==4.19.2`, `spacy==3.3.0` w/ Cython subdeps that dropped cp38 wheels) cannot share a venv with our Qwen2.5-VL stack (`torch>=2.6`, `transformers>=4.46`). Therefore: WebShop runs in its own uv-managed Python 3.9.x venv at `/mnt/ddn/prod-runs/thyun.park/src/WebShop/.venv/` with a portable Adoptium Temurin JDK 11 (no sudo, no conda). Our project venv talks to it via a thin HTTP bridge server. See open question Q5 below.
-
-- [x] **0a. Install WebShop env** — done 2026-04-25:
-  - [x] 0a-i. Cloned `princeton-nlp/WebShop` to `/mnt/ddn/prod-runs/thyun.park/src/WebShop/`.
-  - [x] 0a-ii. Adoptium Temurin JDK 11 (portable tarball) at `WebShop/jdk-11/` + `uv venv --python 3.9.25 .venv` inside `WebShop/`.
-  - [x] 0a-iii. Installed `agent_budget_eval/scripts/webshop_requirements.txt` (drops PyPI placeholders `env`/`train`; pins `Werkzeug<3`, `pydantic>=1.10,<1.11`, `setuptools<81`, `pip`, `faiss-cpu==1.7.4`; bumps `spacy 3.3.0 → 3.4.4` for Py3.9 typing compat).
-  - [x] 0a-iv. Manually ran upstream `setup.sh` body (skipped conda): downloaded small dataset (`items_shuffle_1000.json`, `items_ins_v2_1000.json`, `items_human_ins.json`), spaCy `en_core_web_sm` (NOT `_lg` — only `_sm` is `spacy.load`-ed in `goal.py`), BM25 indexes via pyserini (all 4: `indexes/`, `indexes_100/`, `indexes_1k/`, `indexes_100k/`).
-  - [x] 0a-v. FastAPI bridge `scripts/webshop_server.py` (runs in WebShop venv) — `/info`, `/reset`, `/step`, `/close`. Image endpoint deferred to 0c (need `WebAgentSiteEnv` Selenium or product `image_url` extraction).
-  - [x] 0a-vi. `requests`-based client `src/agent_budget_eval/env_client.py` — smoke confirms `/reset` returns goal observation, `/step('search[shoes]')` returns 39-result page in the 1k subset.
-- [x] **0b. Smoke test** — done 2026-04-25. `scripts/run_scripted_smoke.py` runs a buy_now > search > first-non-nav-clickable policy through the bridge. 5/5 episodes reached `done`, mean steps=3.0, mean reward=0.264, trajectories at `runs/phase0b_smoke/<UTC>/trajectories.jsonl`. Confirms the bridge round-trips both action types (search[query], click[token]) and emits a non-zero reward signal. Convenience wrapper: `scripts/start_webshop_server.sh`.
-- [x] **0c. Env wrapper** — done 2026-04-25. `src/agent_budget_eval/env.py` (`WebShopEnv` + `Observation` + `StepInfo`) wraps the bridge client + the items catalog. Image URLs surface via two paths: (i) parse all ASINs out of the observation text and look them up in `items_shuffle_1000.json` (covers the multi-result search page); (ii) when no ASIN appears (product page only echoes the product name), fall back to the most recent `click[bxxx]` ASIN — env wrapper tracks `_focused_asin`. `tests/test_env.py` covers pure helpers + two bridge-required integration tests; all 6 pass. Q6 resolved with option (a) (catalog `image_url`, no Selenium).
-- [x] **0d. Vanilla agent** — done 2026-04-25. **Action-only** prompt (no ReAct CoT) at `src/agent_budget_eval/agents/vanilla.py`. Backend: vllm 0.19.1 OpenAI-compatible server on GPU 1 port **8001** (NOT 8000 — that's `evo_agents`' Qwen2.5-32B), launched via `scripts/start_vllm.sh`. All `Observation.image_urls` passed as image_url blocks (N thumbnails on search results, 1 on product page). Token counts read from `response.usage.{prompt_tokens,completion_tokens}` (image tokens included). 12 pure tests + 2-task end-to-end smoke (`scripts/run_vanilla_smoke.py`) ~ 12k prompt / 130 completion tokens per episode. The model gets stuck looping on option-click after picking the right product — direct manifestation of heritage finding ⑧ — and is preserved as baseline data for Phase 1, not "fixed".
-- [x] **0e. Baseline run** — done 2026-04-25. `scripts/run_vanilla_baseline.py` ran 100 tasks in 7.4 min on the vllm + WebShop infra. Aggregated by `scripts/analyze_phase0e.py`. **Headline (`runs/phase0e_baseline/20260425T132434Z/summary.json`)**: done rate **8%**, success rate **8% / 4% / 2%** at reward thresholds **{>0, ≥0.5, =1.0}**, **cost-of-pass = 295k / 591k / 1181k tokens per success** (Wang et al. 2508.02694). Mean reward 0.046, mean 14.04 steps/episode (most tasks max out at 15), mean 23 k prompt + 184 completion tokens/episode, parse-failure rate **0%**. The 92% failure mode is dominated by the option-click loop preserved from Phase 0d smoke — the Phase 1 sufficiency oracle (design at `docs/experiments/phase1_sufficiency_oracle_design.md`) will quantify what fraction of those 14 steps were wasted.
-
-**Exit criterion**: baseline JSONL on disk with per-step (input_text, output_text, input_tokens, output_tokens, action, reward) for ≥100 tasks. ✅
-
-### Phase 1 — Wastefulness measurement (target: 4 days)
-
-Goal: define and measure `wasted_iteration_rate` and `cost-of-pass` on the Phase-0 baseline.
-
-- [ ] **1a. Sufficiency-point oracle** — `scripts/run_sufficiency_oracle.py` — for each baseline trajectory, fork at every step *k*, force the agent to commit, record the resulting reward. Earliest *k* with reward ≥ θ = sufficiency point.
-- [ ] **1b. Wastefulness metric** — `wasted_iteration_rate = (total_steps − sufficiency_step) / total_steps`. Compute distribution.
-- [ ] **1c. Cost-of-pass** — `cost_of_pass = total_tokens / max(1, n_successful_tasks)` at each budget setting. Adopt Wang et al. (2508.02694) definition.
-- [ ] **1d. Headline plot** — `docs/figures/phase1_wastefulness.png` — distribution of `wasted_iteration_rate` + cost-of-pass on the baseline.
-- [ ] **1e. Test the four heritage predictions** — split tasks by zero-info-correct cohort (analog of `vlm_budget_eval` zi_correct/zi_wrong). Confirm or refute ⑧, ⑪.
-
-**Exit criterion**: paper-grade Section 3.1 numbers on baseline wastefulness. INSIGHTS first 2–3 entries.
-
-### Phase 2 — Budget-conditional policy + Pareto (target: 4 days)
-
-Goal: produce the headline Pareto curve. Show whether prompt-only budget conditioning moves cost-of-pass.
-
-- [x] **2a. Budget-prompt agent** — `src/agent_budget_eval/agents/budget_conditioned.py` (action-only, `STEP BUDGET` system prompt + per-turn `[Remaining steps: K of N]` user header). Sweep N ∈ {1, 2, 4, 8, 16, 32}.
-- [x] **2b. Hard-truncation baseline** — same `VanillaAgent` with `max_steps=B`. Both conditions wrap the same forced-commit fallback (`commit_on_exhaust=True`) so low-B cells aren't structurally 0-success.
-- [x] **2c. Pareto plot** — `docs/figures/phase2_pareto.png`, `phase2_tokens_vs_budget.png`, etc. Cost-of-pass scales near-exponentially with B; B=1 is Pareto-optimal at ~300–400 tokens / loose-success.
-- [x] **2d. Test predictions ⑮ and ㉒** — ⑮ refuted (no regime change in cost-of-pass); ㉒ strongly corroborated (image-blind ablation: 95/100 same reward, mean delta +0.009, half the tokens).
-
-**Exit criterion**: Pareto curve figure. INSIGHTS entries ㉔ ㉕ ㉖. ✅ All landed 2026-04-25.
-
-**Headline**: forced-commit fallback alone collapses cost-of-pass by ~1000× (323 k → 323 tokens at B=1 hard_truncation); budget hurts uniformly across B; the LLM's value-add is the search-query generation, not iterative decision-making. See ㉔ for the full table.
-
-### Phase 3 — Policy improvement (target: 1 week)
-
-Goal: improve cost-of-pass via a stopping classifier or a novelty-aware policy. Choose direction based on Phase 2 bottleneck.
-
-- [ ] **3a. Bottleneck diagnosis** — Phase 2 should reveal whether the dominant failure is stopping (revisits) or exploration (skips).
-- [ ] **3b. Targeted policy variant** — SFT or DPO; full RL only if the simpler approaches fail.
-- [ ] **3c. Re-run Pareto** — confirm cost-of-pass improvement at every budget level.
-
-### Phase 4 — Cross-domain validation (target: 4 days)
-
-- [ ] **4a. GAIA token-cost runs** — minimal agent on a GAIA subset; compare to HAL leaderboard.
-- [ ] **4b. (Optional) VisualWebArena** — set up Docker, run baseline + budget-conditional.
-
-### Phase 5 — Paper draft (target: 5 days)
-
-- [ ] Sections 1–6, figures, related work, ablations, limitations.
+| Phase | Topic | Output (link) |
+|---|---|---|
+| A | Cleanup of invalidated artifacts (runs / figures / insights ㉓–㉞ / designs) | reset notices in `docs/insights/insights{,_ko}.md` |
+| B | Code refactor (`WebShopEnv` no-fallback, 6 agents, oracle removal) | `src/agent_budget_eval/`, `tests/` |
+| C | Vanilla budget sweep (vanilla / budget_prompt / image_blind × 6 budgets × n=100) | `runs/sweep_phase_c/` + finding ② |
+| D | 4-architecture comparison @ B=15 × n=100 | `runs/arch_comparison/` + finding ① |
+| E | Ablations (image-blind paired, step-1 action breakdown, cohort split) | findings ③ ④ ⑤ |
+| F | HAL GAIA leaderboard sanity (preserved, framework-independent) | `runs/hal_leaderboard/` + finding ⑥ |
+| G | Docs rebuild (insights ①–⑥, roadmap, project Part 3+4, paper outline, README) | this section + `docs/insights/`, `references/`, `docs/experiments/paper_outline{,_ko}.md`, `README.md` |
+| H | Final verify + handoff (cross-reference grep, branch cleanup) | merge to main |
 
 ---
 
 ## 4. Insight-mining backlog
 
+The 6 findings ①–⑥ from Phase G already cover the paper's main results. Backlog rows below point at each finding's master record for any follow-up work.
+
 | # | Action | Output | Phase |
 |---|---|---|---|
-| I1 | Distribution of `wasted_iteration_rate` per task difficulty | plot | Phase 1 |
-| I2 | Did the agent revisit the same product page across steps? | step-similarity histogram | Phase 1 |
-| I3 | Does the agent ever request the *same* search twice? | search-query duplication rate | Phase 1 |
-| I4 | Where does the model lose reward when forced to early-commit? | per-attribute breakdown | Phase 1 |
-| I5 | Does ⑧ generalize? (zi-known cohort wastes more on WebShop too?) | cohort × wastefulness plot | Phase 1 |
-| I6 | Does ⑪ b=1 cross-over generalize? (low-budget hurts easy goals?) | per-cohort budget sweep | Phase 2 |
-| I7 | Does ⑮ flip generalize? (regime change at some budget?) | cohort × budget sweep | Phase 2 |
-| I8 | Does ㉒ image-blindness generalize? (masking product images doesn't move abstain rate?) | masked vs unmasked rates | Phase 2 |
-| I9 | Cross-VLM check: same patterns on LLaVA-OneVision-7B? | comparison table | Phase 4 |
+| ① | HybridOptionAware Pareto-dominance @ B=15 | [insights.md ①](../docs/insights/insights.md), [insights_ko.md ①](../docs/insights/insights_ko.md) | D |
+| ② | Vanilla broken across all budgets; budget_prompt capped at ~22 % | [insights.md ②](../docs/insights/insights.md), [insights_ko.md ②](../docs/insights/insights_ko.md) | C |
+| ③ | Image-blind: paired Δ ≈ 0, 64 % token saving | [insights.md ③](../docs/insights/insights.md), [insights_ko.md ③](../docs/insights/insights_ko.md) | E |
+| ④ | Vanilla step-1 action: 30 % search / 70 % click_asin / 0 % buy_now | [insights.md ④](../docs/insights/insights.md), [insights_ko.md ④](../docs/insights/insights_ko.md) | E |
+| ⑤ | Cohort split (easy 16 / hard 84): budget does not close gap | [insights.md ⑤](../docs/insights/insights.md), [insights_ko.md ⑤](../docs/insights/insights_ko.md) | E |
+| ⑥ | HAL GAIA: 26/32 Pareto-dominated, 6/6 frontier leaner framework | [insights.md ⑥](../docs/insights/insights.md), [insights_ko.md ⑥](../docs/insights/insights_ko.md) | F |
 
 ---
 
@@ -134,25 +86,17 @@ Goal: improve cost-of-pass via a stopping classifier or a novelty-aware policy. 
 
 - **Q1**: WebShop primary or VWA primary? → **WebShop**, decided 2026-04-25 — operationally cheapest, multi-modal each step, continuous reward.
 - **Q2**: Open vs API model? → **Open (Qwen2.5-VL-7B)**, decided 2026-04-25 — full control, matches `vlm_budget_eval/` heritage.
-- **Q3**: Sufficiency oracle cost — forking trajectories at every step is O(n²). Acceptable scope? → tentative answer: cap at every-other-step or every-third-step on long trajectories.
-- **Q4**: Cost unit — token count, step count, or wall-clock? → start with token count (matches Wang et al. cost-of-pass), report step count alongside.
+- **Q3**: Sufficiency oracle cost — ~~forking trajectories at every step is O(n²). Acceptable scope?~~ → **resolved by 2026-04-26 rework**: forced-commit fallback removed; sufficiency oracle no longer in scope.
+- **Q4**: Cost unit — token count, step count, or wall-clock? → ~~start with token count~~ → **2026-04-26 rework**: B = env step count (Wang et al. cost-of-pass still reported as a downstream metric, but the budget knob itself is steps).
 - **Q5**: WebShop install path — share venv with project, or separate? → **separate**, decided 2026-04-25 — dep conflict is unavoidable (WebShop wants `torch==1.11.0` / `transformers==4.19.2` / Python 3.8.13, our stack needs `torch>=2.6` / `transformers>=4.46` for Qwen2.5-VL). WebShop runs in its own uv venv (Python 3.9.x — upstream said 3.8.13 but spaCy 3.3.0's transitive Cython deps dropped cp38 x86_64 wheels post-2024) with portable Adoptium JDK 11. Project venv connects via thin HTTP bridge.
-- **Q6** (open): Image observation strategy — (a) fetch product `image_url` from the JSON catalog at observation time (lightweight, may have stale Amazon links), (b) `html` mode + Selenium to render real pages (heavy, requires Chrome), or (c) WebShop's optional pre-extracted ResNet feature files (no raw image, breaks VLM input). → tentative: (a) first, fall back to (b) if links are too dead. Decide during Phase 0c.
+- **Q6** (open): Image observation strategy — (a) fetch product `image_url` from the JSON catalog at observation time (lightweight, may have stale Amazon links), (b) `html` mode + Selenium to render real pages (heavy, requires Chrome), or (c) WebShop's optional pre-extracted ResNet feature files (no raw image, breaks VLM input). → resolved with (a) during Phase 0c (catalog `image_url`).
+- **Q7** (open, framework-independent): BM25 dominance on WebShop — invalidated findings ㉚/㉛ both pointed at BM25's first-ranked result outperforming any LLM re-ranking on attribute matching. The mechanism (WebShop reward function = exact attribute match; BM25 retrieval is the latent bound) is independent of the budget framework. To be re-examined in the new framework's Phase E (mechanism diagnostic).
 
 ---
 
 ## 6. Next unit of work (now-doing)
 
-→ **Phase 4 / Paper draft (next-up)**: Phase 2 + 3 are now fully complete. ㉛ closed the synonym-matcher question — even free deterministic upgrades don't lift strict above 47 because WebShop's reward function requires exact attribute matches, not approximate ones. The B=1 + OptionAwareCommitter cell is the achievable Pareto-optimal point on this benchmark.
-
-- [x] **3a. Strict-threshold diagnosis** — ㉗.
-- [x] **3b. Option-aware policy variant** — ㉘ (B=1 best). ㉙ decomposition. ㉚ ASIN-disambig negative result.
-- [x] **3d-i. Synonym / prefix-strip matcher** — ㉛. Strict success unchanged at 47; matcher fires more clicks but WebShop's exact-match reward doesn't credit them.
-- [ ] ~~3c. Cross-VLM check~~ — *deprioritised* per ㉚.
-- [ ] **4a. GAIA token-cost runs** *(stretch)* — minimal agent on a GAIA subset to test whether "iteration is noise" generalises off-WebShop.
-- [ ] **5. Paper draft** — ㉔ ㉕ ㉖ ㉘ ㉚ ㉛ are the headline results. Section 3 = Phase 1 ㉓; Section 4 = Phase 2 budget sweep + cohort split + image-blind; Section 5 = Phase 3 option-aware + ASIN-disambig negative + matcher-doesn't-help; Section 6 = related work + limitations (especially: the BM25 retrieval set is the latent bound; the WebShop reward is exact-match).
-
-**The cumulative Phase 2 + 3 finding** (final, after 9 cells of experiments and 100 sessions per cell): **on WebShop, the agent loop is the wrong abstraction. One LLM-generated search query plus a deterministic option-aware stopper sits on the cost-of-pass(strict) Pareto frontier at 647 tokens per strict-success — every extra LLM step tested has been net-negative on every metric.**
+**Phase G** — docs rebuild (G1–G5 done by 2026-04-26 evening; G6 optional). **Phase H** — final verification + cross-reference grep + branch cleanup, then merge `feat/env-step-budget` to main.
 
 ---
 
@@ -179,3 +123,6 @@ Goal: improve cost-of-pass via a stopping classifier or a novelty-aware policy. 
 | 2026-04-25 | ㉝ Phase 4 Scope B (HAL leaderboard external validation). Pulled GAIA leaderboard from `https://hal.cs.princeton.edu/gaia` (snapshot 2026-04-25, 32 agent runs). `scripts/analyze_hal_leaderboard.py` computes Pareto frontier and same-model paired comparisons. **Headline: 26/32 (81 %) Pareto-dominated; the entire 6-point Pareto frontier is the leaner framework (HAL Generalist Agent), 0 points from HF Open Deep Research. Same-model paired (15 LLMs): leaner wins cost-of-pass on 14/15 (median 3.3× advantage)**. The "iteration is noise" pattern replicates *across benchmark structure* (WebShop retrieval-shopping → GAIA multi-tool research). External validation of ㉔ achieved without running any model — pure analysis on public leaderboard data, ~3 s wall. New plots: `docs/figures/hal_leaderboard_{pareto,paired_models}.png`. ㉝ landed in `insights{,_ko}.md`; findings overview notebook + README updated. Phase 4 Scope A (full GAIA Level 1 sweep) is now optional — Scope B alone gives the paper its cross-domain validation paragraph. Heritage tally: ⑧ now strongly corroborated *across benchmark structure*. |
 | 2026-04-25 | ㉞ Cohort-stratified ㉘ analysis. `scripts/analyze_iteration_harm_by_cohort.py` splits the Phase 3b paired comparison by Phase 1's zi-known/zi-unknown cohort. **Worse-rate is roughly cohort-invariant** (zi-known 22/35 = 63%, zi-unknown 15/23 = 65%) — iteration's *direction* of harm is uniform. **But harm magnitude is ~2× larger on zi-unknown** (mean reward drop −0.13 vs −0.07 on zi-known, persistent across B=2/4/8). Heritage ⑪ ("iteration saves hard goals") is *direction-refuted*: iteration hurts hard goals too, just with smaller statistical resolution due to n=30 cohort. Per-cohort sign tests are NS individually (p≈0.18); the aggregate ㉘ result is significant (p≈0.05). ㉞ landed in `insights{,_ko}.md`; findings overview notebook extended; README updated with ㉓–㉞. |
 | 2026-04-25 | Phase 5 paper outline draft (`docs/experiments/phase5_paper_outline{,_ko}.md`). Organizes 18 heritage findings + 12 agent-loop findings into a 9-10 page Section 1-7 structure for EMNLP 2026. Working title (recommended): "Iteration is noise: Pareto-optimal stopping for VLM agents". Page-one figure: `phase2_pareto.png` side-by-side with `hal_leaderboard_pareto.png` (controlled WebShop + in-the-wild GAIA cross-benchmark replication). Identifies 5 open questions before prose drafting (title commitment, Section 3 length, ⑮ refutation framing, ㉛ null result framing, Phase 4 Scope A urgency). No prose; outline only — paper writing itself is deferred to a future session. |
+| 2026-04-26 | **B-as-env-step rework — phases 1/2/3/3b/3d invalidated, branch `feat/env-step-budget` created, fresh start.** The user rejected the prior `B = max LLM call count` + deterministic forced-commit fallback methodology; B is now `env step count` with no fallback. Phase A executed: invalidated `runs/` artifacts deleted (preserved: `runs/phase0e_baseline/` and `runs/hal_leaderboard/`), invalidated figures deleted (preserved: 3 phase0e + 2 hal_leaderboard), 12 findings ㉓–㉞ removed from `docs/insights/insights{,_ko}.md` with reset notice, phase 1 sufficiency-oracle design + phase 2 budget-conditioning design + phase 5 paper outline removed (preserved: phase 4 GAIA design + the rework plan), `references/project{,_ko}.md` Part 3 wholesale replaced + Part 2 contribution #2 deleted + Part 2 contribution #3 weakened + Part 4 title candidates removed, `references/roadmap{,_ko}.md` reset. New framework's findings start at ① in Phase G. |
+| 2026-04-26 | **Phases B–F executed under the new framework (6 findings ①–⑥ landed).** Phase B refactor: `WebShopEnv` invalid-action no-op + no-fallback; 6 agents (vanilla, budget_prompt, image_blind, rule_based, hybrid, hybrid_option_aware); `OptionAwareCommitter` recast as primitive utility. Phase C budget sweep (3 conditions × 6 budgets × n=100): finding ②. Phase D 4-architecture comparison @ B=15 × n=100: finding ① (the headline — vanilla 9 % loose / 24 k tokens vs HybridOptionAware 95 % loose / 178 tokens, paired sign-test p=4.6 × 10⁻¹⁶). Phase E ablations: findings ③ image-blind paired Δ ≈ 0 / 64 % token saving, ④ vanilla step-1 action breakdown 30/70 search/click_asin with 0 % buy_now, ⑤ cohort split direction-refute heritage ⑪. Phase F preserved HAL GAIA analysis: finding ⑥ (26/32 Pareto-dominated, 6/6 frontier leaner framework). |
+| 2026-04-26 | **Phase G — docs rebuild.** G1: `docs/insights/insights.md` EN twin written (translates KO master with ①–⑥ + cumulative conclusion). G3: `references/project{,_ko}.md` Part 3 filled with concrete prose for Phases C–F; Part 4 working title committed to "Cost-of-pass for VLM agents: a Pareto evaluation of architecture choices on WebShop" (two backup candidates retained). G4: `docs/experiments/paper_outline{,_ko}.md` filled in result-dependent sections (Section 5 reordered architecture-first, Section 7 discussion written), EN twin created. G2 (this commit): roadmap Section 1 restructured to Phase A–H rows, Section 4 backlog re-populated with ①–⑥, history entry added. G5 (next): README headline-findings section. G6 optional notebook walkthrough. |

@@ -1,17 +1,25 @@
-"""Phase 3b: option-aware deterministic commit policy.
+"""Option-aware deterministic commit primitive.
 
-Extends `oracle.forced_commit_action` with one extra step: at a product page,
-before clicking Buy Now, scan the goal text for option specs (size, color,
-etc.) and click any matching option clickables that exist on the page.
+`OptionAwareCommitter` is a stateful primitive that, given an observation
+of a WebShop product page, returns the next action a "click matching
+options, then buy_now" policy would take. It is *not* an agent: nothing
+calls it as a fallback. It is exposed as a utility for future agents
+(e.g. RuleBased / Hybrid) to compose into their own loops — see the
+B-as-env-step rework plan.
 
-Stateful (because each call returns a single action, but we want to click
-multiple options before buy_now). Use the `OptionAwareCommitter` class:
+Usage:
 
     committer = OptionAwareCommitter()
     while not done:
         action = committer.next_action(obs)
         obs, info = env.step(action)
         done = info.done
+
+The primitives `_LOWER_ASIN_RE`, `_NAV_CLICKABLES`, `extract_search_query`,
+and `_STOPWORDS` were originally defined in the deleted `oracle` module
+(removed in the B-as-env-step rework). They are kept here as private
+module-level helpers because `OptionAwareCommitter.next_action` still
+needs them for its non-product-page branches.
 """
 from __future__ import annotations
 
@@ -19,7 +27,35 @@ import re
 from typing import Optional
 
 from .env import Observation
-from .oracle import _LOWER_ASIN_RE, _NAV_CLICKABLES, extract_search_query
+
+
+# WebShop ASIN clickables come back lowercased: `b094rbns2k` etc.
+_LOWER_ASIN_RE = re.compile(r"^b[a-z0-9]{9}$")
+
+# Clickables that are page-navigation, not product/option selectors. The
+# committer skips these when looking for a meaningful click on a non-product
+# page.
+_NAV_CLICKABLES = {
+    "back to search", "< prev", "next >", "description", "features",
+    "reviews", "attributes",
+}
+
+# Stopwords stripped from goal text before turning it into a free-text
+# search query. Tuned for the WebShop "Find me X" goal style.
+_STOPWORDS = {
+    "a", "an", "the", "with", "for", "and", "or", "of", "in", "to", "on",
+    "by", "at", "from", "is", "me", "my", "i", "find", "buy", "get",
+}
+
+
+def extract_search_query(observation: str, max_words: int = 4) -> str:
+    """Extract a short noun phrase from the goal text in the observation."""
+    m = re.search(r"Instruction:\s*\[SEP\]\s*(.+?)\s*\[SEP\]", observation, re.DOTALL)
+    goal = m.group(1) if m else observation
+    after_find = re.sub(r"^\s*find me\s+", "", goal, flags=re.IGNORECASE)
+    words = re.findall(r"[a-z][a-z']*", after_find.lower())
+    content = [w for w in words if w not in _STOPWORDS][:max_words]
+    return " ".join(content) if content else "item"
 
 
 # Patterns to lift option specs out of a goal sentence. Goals on this dataset
@@ -54,7 +90,7 @@ def extract_goal_options(observation: str) -> dict[str, str]:
 
 
 # Phase 3d-i: synonym table + prefix-strip rules. Captures the "weird
-# color name" failures from ㉙ (`xnj-tshirt334-gray`, `e-purple`,
+# color name" failures (`xnj-tshirt334-gray`, `e-purple`,
 # `heather grey`) that the original substring-containment matcher missed.
 _COLOR_SYNONYMS: dict[str, str] = {
     "grey": "gray",
@@ -116,7 +152,7 @@ def _match_option_clickable(
 
     Tries exact match first (case-insensitive), then substring containment
     in either direction, then the same checks against synonym/prefix-strip
-    variants of the spec value (Phase 3d-i, ㉛). Skips already-clicked or
+    variants of the spec value. Skips already-clicked or
     non-option clickables.
     """
     variants = _normalize_spec_value(spec_value)
@@ -154,10 +190,10 @@ def _match_option_clickable(
 class OptionAwareCommitter:
     """Stateful deterministic policy that selects matching options before buy_now.
 
-    Same priority as `forced_commit_action` for non-product-page states (search
-    > first ASIN > first non-nav clickable). On a product page, walks goal
-    options against page clickables and emits one option click per call,
-    then `click[buy now]` once everything is done.
+    For non-product-page states the priority is the classic forced-commit
+    ordering (search > first ASIN > first non-nav clickable). On a product
+    page, walks goal options against page clickables and emits one option
+    click per call, then `click[buy now]` once everything is done.
 
     Tracks which option specs we've **addressed** (either successfully clicked
     a matching option, or determined no match exists) to avoid repeating.

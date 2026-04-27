@@ -1,11 +1,11 @@
-"""Phase 0d smoke: run the vanilla VLM agent on a small number of WebShop tasks.
+"""Vanilla VLM agent smoke test on a small number of WebShop tasks.
 
 Prereqs (both must be running):
   scripts/start_webshop_server.sh &   # bridge on :8765
   scripts/start_vllm.sh           &   # vllm on :8000
 
 Usage:
-  uv run python scripts/run_vanilla_smoke.py [--n-tasks 2] [--max-steps 15]
+  uv run python scripts/run_vanilla_smoke.py [--n-tasks 2] [--env-step-budget 15]
 
 Output: `runs/phase0d_smoke/<UTC>/trajectories.jsonl` — one line per episode,
 with per-step (observation, action, raw_completion, prompt_tokens,
@@ -32,7 +32,7 @@ from agent_budget_eval.env import WebShopEnv
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--n-tasks", type=int, default=2)
-    parser.add_argument("--max-steps", type=int, default=15)
+    parser.add_argument("--env-step-budget", type=int, default=15)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--vllm-base-url", default=DEFAULT_VLLM_BASE_URL)
     parser.add_argument("--out-dir", type=Path, default=Path("runs/phase0d_smoke"))
@@ -46,7 +46,7 @@ def main() -> int:
     client = OpenAI(base_url=args.vllm_base_url, api_key="EMPTY")
     print(f"vllm models: {[m.id for m in client.models.list().data]}")
 
-    agent = VanillaAgent(env=env, client=client, model=args.model, max_steps=args.max_steps)
+    agent = VanillaAgent(env=env, client=client, model=args.model, env_step_budget=args.env_step_budget)
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out_dir = args.out_dir / stamp

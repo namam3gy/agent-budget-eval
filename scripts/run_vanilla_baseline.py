@@ -1,4 +1,4 @@
-"""Phase 0e: 100-task vanilla VLM baseline on WebShop.
+"""Vanilla VLM baseline on WebShop (env-step-budgeted).
 
 This is the *measurement* run that produces the headline numbers for
 Section 3 of the paper plan: success rate, reward distribution, step-count
@@ -12,7 +12,7 @@ Prereqs (both must be running):
   scripts/start_vllm.sh           &        # vllm  :8001
 
 Usage:
-  uv run python scripts/run_vanilla_baseline.py [--n-tasks 100] [--max-steps 15]
+  uv run python scripts/run_vanilla_baseline.py [--n-tasks 100] [--env-step-budget 15]
 
 Output: `runs/phase0e_baseline/<UTC>/trajectories.jsonl` + `meta.json`.
 """
@@ -37,7 +37,7 @@ from agent_budget_eval.env import WebShopEnv
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--n-tasks", type=int, default=100)
-    parser.add_argument("--max-steps", type=int, default=15)
+    parser.add_argument("--env-step-budget", type=int, default=15)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--vllm-base-url", default=DEFAULT_VLLM_BASE_URL)
     parser.add_argument("--temperature", type=float, default=0.0)
@@ -58,7 +58,7 @@ def main() -> int:
         client=client,
         model=args.model,
         temperature=args.temperature,
-        max_steps=args.max_steps,
+        env_step_budget=args.env_step_budget,
     )
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -74,7 +74,7 @@ def main() -> int:
         "vllm_base_url": args.vllm_base_url,
         "temperature": args.temperature,
         "n_tasks": args.n_tasks,
-        "max_steps": args.max_steps,
+        "env_step_budget": args.env_step_budget,
         "started_at_utc": stamp,
         "env_info": env.info(),
     }

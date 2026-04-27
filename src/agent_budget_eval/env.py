@@ -9,6 +9,13 @@ product catalog (`items_shuffle_1000.json`).
 This is the abstraction Phase 0d's vanilla agent and Phase 1+'s budget-tracking
 layer build on. Image *fetching* is deferred to the caller — the env hands out
 URLs so the agent can decide whether to actually load each one.
+
+Invalid-action policy (B-as-env-step rework, 2026-04-26): an action that is
+not valid in the current state (e.g. `click[<asin>]` when that ASIN is not on
+the page, or any `search[...]` when there is no search bar) is treated as a
+no-op — the env state stays unchanged, reward is 0, and `info["invalid"]` is
+set so the caller can ledger the attempt. The agent loop still ticks its
+budget counter on every step regardless.
 """
 from __future__ import annotations
 
@@ -29,6 +36,11 @@ _ASIN_RE = re.compile(r"\bB[A-Z0-9]{9}\b")
 # product page. Used to track the focused ASIN, since the product-page
 # observation text does not echo the ASIN — only the product name.
 _CLICK_ASIN_RE = re.compile(r"^click\[(b[a-z0-9]{9})\]\s*$", re.IGNORECASE)
+
+# Generic shape: <verb>[<arg>] — used by action-validity checks. The verb
+# capture is matched case-insensitively; the arg is anything between the
+# brackets (including spaces and special characters).
+_ACTION_SHAPE_RE = re.compile(r"^\s*(search|click)\s*\[\s*(.+?)\s*\]\s*$", re.IGNORECASE)
 
 # Default points at the small dataset that scripts/setup_webshop.sh installs.
 _DEFAULT_CATALOG = Path(
@@ -102,6 +114,9 @@ class WebShopEnv:
         # The most recently clicked ASIN, used as the image fallback on a
         # product page (whose observation text does not echo the ASIN).
         self._focused_asin: Optional[str] = None
+        # Cached most-recent observation; returned verbatim on invalid action
+        # so callers see a real no-op (same `Observation` instance).
+        self._last_obs: Optional[Observation] = None
 
     @property
     def catalog_size(self) -> int:
@@ -120,6 +135,31 @@ class WebShopEnv:
         elif action.strip().lower() == "click[back to search]":
             self._focused_asin = None
 
+    def _is_valid_action(self, action: str, obs: Observation) -> bool:
+        """Return True iff `action` is permissible in the current observation.
+
+        Rules (mirror the WebShop env's own constraints):
+          - The action must parse as `search[<arg>]` or `click[<arg>]`.
+          - `search[...]` requires `obs.available_actions["has_search_bar"]`.
+          - `click[<arg>]` requires `<arg>` (case-insensitive) to appear in
+            `obs.available_actions["clickables"]`.
+
+        Anything else — malformed strings, unknown ASINs, search on a page
+        with no search bar — is rejected. The env then returns the cached
+        observation unchanged with `info["invalid"]=True`.
+        """
+        m = _ACTION_SHAPE_RE.match(action)
+        if not m:
+            return False
+        verb = m.group(1).lower()
+        arg = m.group(2).strip().lower()
+        avail = obs.available_actions or {}
+        if verb == "search":
+            return bool(avail.get("has_search_bar", False))
+        # click — must match a listed clickable (case-insensitive).
+        clickables = [c.lower() for c in avail.get("clickables", []) or []]
+        return arg in clickables
+
     def info(self) -> dict:
         return {**self.client.info(), "catalog_size": self.catalog_size, "catalog_path": str(self._catalog_path)}
 
@@ -130,15 +170,21 @@ class WebShopEnv:
     ) -> Observation:
         self._focused_asin = None
         r = self.client.reset(session=session, instruction_text=instruction_text)
-        return self._wrap(r["observation"], r["available_actions"])
+        obs = self._wrap(r["observation"], r["available_actions"])
+        self._last_obs = obs
+        return obs
 
     def step(self, action: str) -> tuple[Observation, StepInfo]:
+        # Invalid action → no-op. Caller is still responsible for ticking its
+        # own step / budget counter — env-side state is genuinely unchanged.
+        if self._last_obs is not None and not self._is_valid_action(action, self._last_obs):
+            return self._last_obs, StepInfo(reward=0.0, done=False, info={"invalid": True})
+
         self._track_focus(action)
         r: StepResult = self.client.step(action)
-        return (
-            self._wrap(r.observation, r.available_actions),
-            StepInfo(reward=r.reward, done=r.done, info=r.info),
-        )
+        obs = self._wrap(r.observation, r.available_actions)
+        self._last_obs = obs
+        return obs, StepInfo(reward=r.reward, done=r.done, info=r.info)
 
     def close(self) -> None:
         self.client.close()

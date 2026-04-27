@@ -50,11 +50,9 @@
 
 우선순위 순서로 세 contribution:
 
-**1. VLM web/GUI 에이전트를 위한 cost–performance Pareto 평가 프로토콜.** 기존 work는 단일 operating point (단일 cost setting에서의 success rate)을 보고한다. 이 프로젝트는 Pareto frontier를 보고한다. 헤드라인 scalar는 `cost-of-pass = total_tokens / n_successful_tasks` (Wang et al., 2508.02694), budget sweep 전반에 걸쳐 측정. 진단용 scalar는 `wasted_iteration_rate` (sufficiency 이후 step 수 / 총 step 수)와 `budget_compliance_rate` (실제 cost ≤ 부여된 budget인 trajectory %).
+**1. VLM web/GUI 에이전트를 위한 cost–performance Pareto 평가 프로토콜.** 기존 work는 단일 operating point (단일 cost setting에서의 success rate)을 보고한다. 이 프로젝트는 Pareto frontier를 보고한다. 헤드라인 scalar는 `cost-of-pass = total_tokens / n_successful_tasks` (Wang et al., 2508.02694), budget sweep 전반에 걸쳐 측정. 진단용 scalar는 `budget_compliance_rate` (실제 cost ≤ 부여된 budget인 trajectory %).
 
-**2. 에이전트 trajectory를 위한 "sufficiency point" 추정기.** wastefulness 측정의 자연스러운 어려움은 trajectory 안에서 에이전트가 commit할 충분한 정보를 가진 시점을 식별하는 것. 이 프로젝트는 oracle 기반 추정기를 제안: 각 step에서 trajectory를 fork, 에이전트에 강제 commit, 결과 답이 성공이었을지 확인. forced commit이 성공하는 가장 이른 step = sufficiency point. wastefulness = 총 step 수 − sufficiency step. WebShop에서는 env가 replayable이므로 구현 가능.
-
-**3. WebShop에서 task 성공을 잃지 않으면서 cost-of-pass를 개선하는 budget-conditional policy.** 학습 측 contribution: 명시적 budget conditioning + sufficiency-aware stopping으로 학습된 에이전트가 모든 budget level에서 vanilla 에이전트의 cost-of-pass를 능가. 고려할 방법: budget-prompt forcing (저렴), DPO over (high-cost-correct, low-cost-correct) pair (중간), GRPO with explicit cost penalty (비싸지만 가장 이길 가능성 높음).
+**2. Budget 을 dominate 하는 effect 를 surface 시키는 architecture-aware comparison.** WebShop 위에서 budget 을 고정하고 agent architecture 만 변경 시 cost-of-pass 가 두 자릿수 움직이고, architecture 를 고정하고 budget 만 변경 시 한 decade 미만 움직임. Vanilla LLM-driven agent (env step 마다 1 LLM 호출) 가 같은 budget 에서 rule-based agent (0 LLM 호출) 보다 못함; 최선의 architecture (HybridOptionAware: search query 생성 1 LLM 호출 + rule-based navigation + 결정론적 option matching) 가 178 tokens / episode 로 strict 50 % 도달. `docs/insights/insights{,_ko}.md` 의 finding ① ② 참조.
 
 ### 가장 심각한 scoop risk
 
@@ -65,56 +63,31 @@
 
 ---
 
-## Part 3 — 구체 실험 계획 (대략; ROADMAP 진행에 따라 정제)
+## Part 3 — 구체 실험 계획
 
-### 기본 setup
+새 B-as-env-step 프레임워크의 실험 계획은 4 phase (C–F) 로 실행됨. 각 phase 는 통제된 WebShop testbed (Qwen2.5-VL-7B-Instruct, two-Python-env split, HTTP bridge) 위에서 cell 당 같은 100 session 의 paired 평가, fallback 없음, B = env step 기준으로 진행. `docs/insights/insights_ko.md` 의 finding ①–⑥ 가 그 산출.
 
-- **Env**: WebShop (princeton-nlp/WebShop). goal/product index 사전 빌드. task당 평균 ~10 step. 빠른 iteration용 100-task 평가 subset; 최종은 12k 전체로 확장.
-- **Model**: Qwen2.5-VL-7B-Instruct (open, `vlm_budget_eval/`와 일치). 선택적 secondary: scaling용 Qwen2.5-VL-32B, cross-VLM check용 LLaVA-OneVision-7B.
-- **하드웨어**: 1× H200으로 7B inference 충분; RL이 들어가면 4× H200에서 학습.
+**Phase C — Vanilla budget sweep.** 3 condition (`vanilla` / `budget_prompt` / `image_blind`) × 6 budget (B ∈ {3, 4, 6, 8, 10, 15}) × n=100. 헤드라인 metric 은 cost-of-pass(loose) — 3 reward threshold (loose > 0, medium ≥ 0.5, strict = 1.0) 에서 측정, vanilla vs budget_prompt 와 image_blind vs vanilla 의 paired sign-test 를 같은 session set 위에서 실시. 결론 (finding ②): vanilla 는 모든 B 에서 구조적으로 broken (loose 0–9 %, cost-of-pass 60 k–273 k 토큰); budget_prompt 의 "Remaining steps" hint 가 ~22 % loose 에서 plateau; budget 만 늘려서는 cost-of-pass 를 사용 가능 수준까지 끌어올리지 못함. Heritage ⑮ "anti-calibration flip at b=3" 가 B=3 cell 에서 직접 검증 — refute.
 
-### Phase 0 — Setup과 첫 baseline
-- WebShop 설치, 5-task smoke-test, 프로젝트 venv 안에서 env 동작 확인.
-- WebShop env를 우리 action/observation 인터페이스로 wrap, budget-tracking layer 호환되도록.
-- 100 task에서 vanilla 에이전트(Qwen2.5-VL-7B + 단순 ReAct prompt) 1회 실행. 기록: task당 step count, step당 token count (input+output), 최종 reward.
+**Phase D — Architecture comparison.** 4 architecture (`rule_based` / `hybrid` / `hybrid_option_aware` / `vanilla`) at B=15 × n=100, 같은 session set 위에서 paired. 결론 (finding ①, 본 프로젝트의 headline): *vanilla LLM-driven agent (24 k 토큰 / episode) 가 rule-based agent (0 LLM 호출) 보다 못함*, paired sign-test p = 4.6 × 10⁻¹⁶. HybridOptionAware architecture (search query 생성 1 LLM 호출 + rule-based navigation + 결정론적 option matching) 가 strict 50 % 성공 / 178 tokens / episode 도달 — Pareto cost-of-pass(strict) = 356 tokens. Architecture 선택이 budget 선택을 cost-of-pass 상에서 두 자릿수 dominate.
 
-### Phase 1 — Wastefulness 정의 및 측정
-- **Sufficiency-point oracle** 구현: 각 step *k*에서 trajectory fork, 에이전트에 강제 commit (현재 정보로 search + buy), 최종 reward 기록. reward ≥ threshold인 가장 이른 *k* = sufficiency point.
-- baseline의 `wasted_iteration_rate` 분포 계산. 첫 헤드라인: "WebShop의 vanilla VLM 에이전트는 successful task당 X step 낭비".
-- baseline `cost-of-pass` 계산.
+**Phase E — Ablation (image-blind, mechanism, cohort).** 같은 100 session 위 3 진단: (1) image_blind vs vanilla paired sign-test (finding ③) — 이미지 modality 가 reward 에 ~0 기여; image_blind 가 64 % 토큰 절약하지만 broken vanilla architecture 가 그 절약의 가치 제한. (2) Step-1 LLM action 분해 (finding ④) — vanilla 의 step 1 이 search (30 %) vs click_asin (70 %) 로 분포, buy_now 는 0 %; architecture 가 commit 의도를 갖지 못함. (3) Goal text spec count 별 easy/hard cohort split (finding ⑤) — easy cohort 가 모든 condition 에서 hard 보다 1.5–2× 높은 reward; budget 늘려도 gap 안 좁아짐. Heritage ⑪ "saves hard" — direction-refute. Heritage ㉒ "image-content blind" — strongly corroborated.
 
-### Phase 2 — Budget-conditional policy
-- 매 step 시스템 프롬프트에 budget number 추가 (`Remaining steps: N` 또는 `Remaining tokens: T`). 관대한 값(=full)부터 빡빡한 값까지 budget sweep.
-- budget vs cost-of-pass와 reward 그리기. Pareto curve가 헤드라인 figure.
-- 두 cheap baseline과 비교: (a) 고정 step count에서 hard truncation, (b) 무작위 early-stop probability.
+**Phase F — HAL GAIA leaderboard sanity (preserved).** Framework-independent public 데이터 (32 GAIA agent, 2026-04-25 snapshot) 의 external validation. 결론 (finding ⑥): 26/32 agent 가 cost vs accuracy 에서 Pareto-dominated; 6-point Pareto frontier 전체가 leaner framework (HAL Generalist Agent), HF Open Deep Research 에서 0 점; same-model paired (15 LLMs) 에서 leaner 가 cost-of-pass 14/15 win, median 3.3× advantage. Finding ① 의 architecture-dominates-budget 패턴이 *벤치마크 구조 사이에서* replicate — WebShop retrieval-shopping → GAIA multi-tool research.
 
-### Phase 3 — Policy 개선
-- Phase 2가 보여주는 것에 따른 두 path:
-  - bottleneck이 **stopping** (모델이 sufficiency를 지나도 계속 가고 싶어함)이면, (state, "강제 commit이 성공했을지?") pair에서 stop classifier 학습.
-  - bottleneck이 **redundant exploration** (모델이 본 product page 재방문)이면, information-novelty estimator 학습 후 정책에 condition.
-- 둘 다 full RL/GRPO 고려 전에 SFT 또는 DPO로 구현 가능.
-
-### Phase 4 — 도메인 간 검증
-- Pareto evaluation을 GAIA (HAL leaderboard alignment)와 {VisualWebArena, OSWorld} 중 하나에서 재실행.
-- WebShop 발견이 일반화되는지 확인 또는 반증.
-
-### Phase 5 — Paper draft
-- Section 3 motivation: `vlm_budget_eval/` 18 발견을 preliminary diagnostic으로 인용.
-- Section 4 method: budget-conditional policy + sufficiency-point oracle.
-- Section 5 evaluation: WebShop Pareto + GAIA cross-domain check.
+**운영 규칙 (cumulative conclusion).** LLM 의 역할을 retrieval call 한 번에 bound; 그 외 모든 navigation·matching·stopping 결정은 결정론적 정책으로. 이전 프로젝트의 운영 규칙 ("LLM 이 retrieval call 을 재발행 못하게 하라") 의 strengthening: 첫 retrieval call 도 fully LLM-driven architecture 에 embed 하지 말라.
 
 ---
 
 ## Part 4 — Paper framing
 
-세 candidate title:
-1. **"Cost-of-pass for VLM agents: a Pareto evaluation on WebShop"** — methodological, EMNLP-style.
-2. **"Knowing when to stop: budget-conditional policies for multimodal web agents"** — narrative, ⑮ anti-calibration과 연결.
-3. **"Frugal eyes on the web: Pareto-optimal stopping for VLM agents"** — 기억에 남고, FrugalGPT lineage와 align.
+**Working title (committed)**: *"Cost-of-pass for VLM agents: a Pareto evaluation of architecture choices on WebShop"*.
+
+방법론 framing 은 broad (VLM web/GUI agent 의 cost-of-pass evaluation protocol) 이고, 경험적 contribution 은 통상적인 budget knob 을 dominate 하는 한 자릿수 차이를 보이는 architecture-vs-budget 비교. peer review 가 empirical title 을 push 할 경우 두 백업 후보: "When LLM iteration helps and when it doesn't: a Pareto study on WebShop" 와 "Budget vs architecture: which lever moves cost-of-pass for VLM web agents?".
 
 주된 venue: **EMNLP 2026** (6월 deadline). Calibration/abstention/efficiency paper가 자연스럽게 fit. 백업: policy-learning component가 method-heavy contribution으로 성숙하면 NeurIPS 2026.
 
-수락의 가장 큰 단일 predictor는 reviewer가 page 1에서 어떤 competitor paper도 만들 수 없는 Pareto curve를 보는지 — 현 VLM agent paper는 단일 operating point 보고; 우리는 곡선 보고.
+수락의 가장 큰 단일 predictor는 reviewer가 page 1에서 어떤 competitor paper도 만들 수 없는 Pareto curve를 보는지 — 현 VLM agent paper는 단일 operating point 보고; 우리는 곡선 보고. Page-1 figure: `budget_sweep_pareto.png` (통제된 WebShop sweep) 옆에 `architecture_pareto.png` (architecture comparison at B=15). 두 그림의 병치가 budget 변경은 cost-of-pass 를 1 decade 의 일부만 움직이고, architecture 변경은 두 decade 움직이는 것을 보임.
 
 ## 결론
 

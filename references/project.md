@@ -50,11 +50,9 @@ These findings predict — but do not test — the same wasteful behaviour on mu
 
 Three contributions, in priority order:
 
-**1. A cost–performance Pareto evaluation protocol for VLM web/GUI agents.** Existing work reports a single operating point (success rate at one cost setting). This project reports a Pareto frontier. The headline scalar is `cost-of-pass = total_tokens / n_successful_tasks` (Wang et al., 2508.02694), measured across a budget sweep. The diagnostic scalars are `wasted_iteration_rate` (steps after sufficiency vs total steps) and `budget_compliance_rate` (% of trajectories where actual cost ≤ assigned budget).
+**1. A cost–performance Pareto evaluation protocol for VLM web/GUI agents.** Existing work reports a single operating point (success rate at one cost setting). This project reports a Pareto frontier. The headline scalar is `cost-of-pass = total_tokens / n_successful_tasks` (Wang et al., 2508.02694), measured across a budget sweep. The diagnostic scalar is `budget_compliance_rate` (% of trajectories where actual cost ≤ assigned budget).
 
-**2. A "sufficiency point" estimator for agent trajectories.** The natural difficulty in measuring wastefulness is identifying when, in a trajectory, the agent had enough information to commit. This project proposes an oracle-based estimator: at each step, fork the trajectory, force the agent to commit, and check whether the resulting answer would have succeeded. The earliest step where forced commit succeeds is the sufficiency point. Wastefulness = total_steps − sufficiency_step. Implementable in WebShop because the env is replayable.
-
-**3. A budget-conditional policy that improves cost-of-pass on WebShop without losing task success.** The training-side contribution: an agent trained with explicit budget conditioning + sufficiency-aware stopping outperforms vanilla agents on cost-of-pass at every budget level. Methods to consider: budget-prompt forcing (cheap), DPO over (high-cost-correct, low-cost-correct) pairs (mid-cost), GRPO with explicit cost penalty (expensive but most likely to win).
+**2. An architecture-aware comparison that surfaces a budget-dominating effect.** Holding the budget fixed and varying the agent architecture moves cost-of-pass by two orders of magnitude on WebShop, while holding the architecture fixed and varying budget moves it by less than one decade. A vanilla LLM-driven agent (one LLM call per env step) is outperformed by a rule-based agent (zero LLM calls) at the same budget; the best architecture (HybridOptionAware: one LLM call to generate the search query + rule-based navigation + deterministic option matching) reaches strict 50 % at 178 tokens / episode. See findings ① and ② in `docs/insights/insights{,_ko}.md`.
 
 ### Most serious scooping risks
 
@@ -65,56 +63,31 @@ Three contributions, in priority order:
 
 ---
 
-## Part 3 — Concrete experiment plan (rough; refine as ROADMAP advances)
+## Part 3 — Concrete Experiment Plan
 
-### Base setup
+The new B-as-env-step framework's experiment plan executed across four phases (C–F). Each phase ran on a controlled WebShop testbed (Qwen2.5-VL-7B-Instruct, two-Python-env split, HTTP bridge) with paired evaluation on the same 100 sessions per cell, no fallback, and B = env step. Findings ①–⑥ in `docs/insights/insights.md` are the outcome.
 
-- **Env**: WebShop (princeton-nlp/WebShop). Goal/product index pre-built. ~10 steps/task on average. 100-task evaluation subset for fast iteration; expand to full 12k for final.
-- **Model**: Qwen2.5-VL-7B-Instruct (open, matches `vlm_budget_eval/`). Optional secondary: Qwen2.5-VL-32B for scaling, LLaVA-OneVision-7B for cross-VLM check.
-- **Hardware**: 1× H200 sufficient for 7B inference; train on 4× H200 if RL is involved.
+**Phase C — Vanilla budget sweep.** Three conditions (`vanilla` / `budget_prompt` / `image_blind`) × six budgets (B ∈ {3, 4, 6, 8, 10, 15}) × n=100. The headline metric is cost-of-pass(loose) at three reward thresholds (loose > 0, medium ≥ 0.5, strict = 1.0), with paired sign-tests for vanilla vs budget_prompt and image_blind vs vanilla on the same session set. Conclusion (finding ②): vanilla is structurally broken at every B (loose 0–9 %, cost-of-pass 60 k–273 k tokens); budget_prompt's "Remaining steps" hint plateaus at ~22 % loose; budget alone never lifts the cost-of-pass to a usable level. Heritage ⑮ "anti-calibration flip at b=3" tested directly at B=3 cell — refute.
 
-### Phase 0 — Setup and first baseline
-- Install WebShop, smoke-test on 5 tasks, confirm env works inside the project venv.
-- Wrap WebShop env in our action/observation interface compatible with the budget-tracking layer.
-- Run one vanilla agent (Qwen2.5-VL-7B with simple ReAct prompt) on 100 tasks. Record: per-task step count, per-step token count (input+output), final reward.
+**Phase D — Architecture comparison.** Four architectures (`rule_based` / `hybrid` / `hybrid_option_aware` / `vanilla`) at B=15 × n=100, paired on the same session set. Conclusion (finding ①, the project's headline): a *vanilla LLM-driven agent (24 k tokens / episode) underperforms a rule-based agent (0 LLM calls)* with paired sign-test p = 4.6 × 10⁻¹⁶. The HybridOptionAware architecture (1 LLM call to generate the search query + rule-based navigation + deterministic option matching) reaches 50 % strict success at 178 tokens / episode — a Pareto cost-of-pass(strict) of 356 tokens. Architecture choice dominates budget choice by two orders of magnitude on cost-of-pass.
 
-### Phase 1 — Define and measure wastefulness
-- Implement the **sufficiency-point oracle**: at each step *k*, fork the trajectory, force the agent to commit (search + buy with current information), record final reward. The earliest *k* with reward ≥ threshold = sufficiency point.
-- Compute baseline distribution of `wasted_iteration_rate`. First headline: "vanilla VLM agent on WebShop has X wasted steps per successful task."
-- Compute baseline `cost-of-pass`.
+**Phase E — Ablations (image-blind, mechanism, cohort).** Three diagnostics on the same 100 sessions: (1) image_blind vs vanilla paired sign-test (finding ③) — image modality contributes ~0 reward; image_blind saves 64 % tokens but the broken vanilla architecture limits the value of those savings. (2) Step-1 LLM action breakdown (finding ④) — vanilla allocates step 1 between search (30 %) and click_asin (70 %), with 0 % buy_now; the architecture has no commit intent. (3) Easy/hard cohort split by goal-text spec count (finding ⑤) — easy cohort earns 1.5–2× higher reward than hard at every condition; budget does not close the gap. Heritage ⑪ "saves hard" — direction-refute. Heritage ㉒ "image-content blind" — strongly corroborated.
 
-### Phase 2 — Budget-conditional policy
-- Add a budget number to the system prompt at every step (`Remaining steps: N` or `Remaining tokens: T`). Sweep budgets from generous (=full) to tight.
-- Plot cost-of-pass and reward vs budget. The Pareto curve is the headline figure.
-- Compare to two cheap baselines: (a) hard truncation at fixed step count, (b) random early-stop probability.
+**Phase F — HAL GAIA leaderboard sanity (preserved).** External validation on framework-independent public data (32 GAIA agents, 2026-04-25 snapshot). Conclusion (finding ⑥): 26/32 agents Pareto-dominated on cost vs accuracy; the entire 6-point Pareto frontier is the leaner framework (HAL Generalist Agent), zero from HF Open Deep Research; same-model paired (15 LLMs) shows leaner wins cost-of-pass on 14/15 with median 3.3× advantage. The architecture-dominates-budget pattern from finding ① replicates *across benchmark structure* — WebShop retrieval-shopping → GAIA multi-tool research.
 
-### Phase 3 — Improve the policy
-- Two paths, depending on what Phase 2 reveals:
-  - If the bottleneck is **stopping** (model wants to keep going past sufficiency), train a stop classifier on (state, "would forced commit succeed?") pairs.
-  - If the bottleneck is **redundant exploration** (model revisits product pages already seen), train an information-novelty estimator and condition the policy on it.
-- Both can be implemented with SFT or DPO before considering full RL/GRPO.
-
-### Phase 4 — Cross-domain validation
-- Re-run the Pareto evaluation on GAIA (HAL leaderboard alignment) and one of {VisualWebArena, OSWorld}.
-- Confirm or refute whether the WebShop findings generalize.
-
-### Phase 5 — Paper draft
-- Section 3 motivation: cite `vlm_budget_eval/` 18 findings as preliminary diagnostic.
-- Section 4 method: budget-conditional policy + sufficiency-point oracle.
-- Section 5 evaluation: WebShop Pareto + GAIA cross-domain check.
+**Operational rule (from cumulative conclusion).** Bound the LLM's role to one retrieval call; handle every subsequent navigation, matching, and stopping decision with a deterministic policy. This is a strengthening of the prior project's operational rule ("don't let the LLM reissue retrieval calls"): the first retrieval call should also not be embedded in a fully LLM-driven architecture.
 
 ---
 
 ## Part 4 — Paper framing
 
-Three candidate titles:
-1. **"Cost-of-pass for VLM agents: a Pareto evaluation on WebShop"** — methodological, EMNLP-style.
-2. **"Knowing when to stop: budget-conditional policies for multimodal web agents"** — narrative, ties to ⑮ anti-calibration.
-3. **"Frugal eyes on the web: Pareto-optimal stopping for VLM agents"** — memorable, aligns with FrugalGPT lineage.
+**Working title (committed)**: *"Cost-of-pass for VLM agents: a Pareto evaluation of architecture choices on WebShop"*.
+
+The methodological framing is broad (cost-of-pass evaluation protocol for VLM web/GUI agents) and the empirical contribution is the architecture-vs-budget comparison that surfaces an order-of-magnitude effect dominating the conventional budget knob. Two backup candidates if peer review pushes for an empirical title: "When LLM iteration helps and when it doesn't: a Pareto study on WebShop" and "Budget vs architecture: which lever moves cost-of-pass for VLM web agents?".
 
 Primary venue: **EMNLP 2026** (June deadline). Calibration/abstention/efficiency papers fit naturally. Backup: NeurIPS 2026 if the policy-learning component matures into a method-heavy contribution.
 
-The single biggest predictor of acceptance is whether reviewers see, on page one, a Pareto curve that no competitor paper can produce — current VLM agent papers report a single operating point; we report the curve.
+The single biggest predictor of acceptance is whether reviewers see, on page one, a Pareto curve that no competitor paper can produce — current VLM agent papers report a single operating point; we report the curve. Page-1 figure: `budget_sweep_pareto.png` (controlled WebShop sweep) side-by-side with `architecture_pareto.png` (architecture comparison at B=15). The juxtaposition shows that varying budget moves cost-of-pass by a fraction of a decade while varying architecture moves it by two decades.
 
 ## Conclusion
 

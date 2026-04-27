@@ -106,3 +106,50 @@ def test_env_step_search_then_click_surfaces_images():
         )
     finally:
         env.close()
+
+
+@bridge_required
+def test_invalid_action_is_noop_with_invalid_flag():
+    """An action that isn't valid in the current state must leave the env state
+    unchanged, return reward=0 / done=False, and surface info.invalid=True so
+    the agent loop can still tick the budget counter without consuming any
+    real env progress.
+    """
+    env = WebShopEnv()
+    try:
+        obs0 = env.reset(session="0")
+        # On the home page, click[<asin>] is invalid (no ASIN clickable yet —
+        # only the "search" widget is exposed). The bridge should hand back
+        # the same observation we already had.
+        obs1, step_info = env.step("click[B07_DOES_NOT_EXIST]")
+        assert isinstance(step_info, StepInfo)
+        assert obs1 == obs0, "obs unchanged on invalid action"
+        assert step_info.reward == 0
+        assert step_info.done is False
+        assert step_info.info is not None
+        assert step_info.info.get("invalid") is True
+    finally:
+        env.close()
+
+
+@bridge_required
+def test_invalid_search_on_non_search_page_is_noop():
+    """Once we leave the home page, search[...] is no longer a valid action
+    (HAS_SEARCH_BAR=False on the search-results page) and must be treated as
+    a no-op."""
+    env = WebShopEnv()
+    try:
+        env.reset(session="0")
+        # First a real search to get off the home page.
+        obs_after_search, _ = env.step("search[shoes]")
+        assert obs_after_search.available_actions.get("has_search_bar") is False, (
+            "this assertion encodes the pre-condition for the invalid case below"
+        )
+        obs_after_invalid, info = env.step("search[anything]")
+        assert obs_after_invalid == obs_after_search
+        assert info.reward == 0
+        assert info.done is False
+        assert info.info is not None
+        assert info.info.get("invalid") is True
+    finally:
+        env.close()
